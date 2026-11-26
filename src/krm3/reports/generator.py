@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import abc
-import datetime
+import datetime as dt
 from typing import TYPE_CHECKING, Callable
 
 import tablib
@@ -9,7 +9,7 @@ import tablib
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-type Period = tuple[datetime.date, datetime.date]
+type Period = tuple[dt.date, dt.date]
 type ProcessedReportData = tablib.Databook | tablib.Dataset
 type Renderer[RD: ProcessedReportData, F] = Callable[[RD], F]
 
@@ -71,7 +71,7 @@ class ReportGenerator[RawReportData, RD: ProcessedReportData, **P](abc.ABC):
         """
         return renderer(self.processed_data)
 
-    def dates(self) -> Iterator[datetime.date]:
+    def dates(self) -> Iterator[dt.date]:
         """Iterate over all the dates within the reporting period.
 
         Mainly for dataset headers.
@@ -82,4 +82,4 @@ class ReportGenerator[RawReportData, RD: ProcessedReportData, **P](abc.ABC):
         current = self.period_start
         while current < self.period_end:
             yield current
-            current += datetime.timedelta(days=1)
+            current += dt.timedelta(days=1)
