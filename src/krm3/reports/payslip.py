@@ -349,6 +349,10 @@ class PayslipDay:
     def export(self) -> PayslipDayData:
         return self.snapshot if self.snapshot is not None else self.live
 
+    @property
+    def day_of_week_short_i18n(self) -> str:
+        return i18n.short_day_of_week(self.date)
+
 
 @dataclass(frozen=True)
 class PayslipResourceData:
@@ -363,6 +367,14 @@ class PayslipResourceData:
     @property
     def export_label(self) -> str:
         return f'{self.index} - {self.resource.last_name.upper()} {self.resource.first_name}'
+
+    @property
+    def has_data(self) -> bool:
+        return any(day.persisted for day in self.days)
+
+    @property
+    def workdays(self) -> int:
+        return sum(day.live.is_workday for day in self.days)
 
     @cached_property
     def export_days(self) -> tuple[PayslipDayData, ...]:
@@ -386,6 +398,10 @@ class PayslipDatabook(tablib.Databook):
         super().__init__()
         self._raw_data = raw_data
         self._dates = dates
+
+    @property
+    def resource_sheets(self) -> list[tuple[PayslipResourceData, tablib.Dataset]]:
+        return list(zip(self._raw_data, self.sheets(), strict=True))
 
     @cached_property
     def export_days(self) -> list[tuple[PayslipDayData, ...]]:
@@ -474,8 +490,46 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         databook = PayslipDatabook(raw_data, dates)
         for resource_data in raw_data:
             sheet = tablib.Dataset(title=resource_data.label, headers=headers)
-            for field_name, label in REPORT_FIELDS:
-                values = [getattr(day.live, field_name) for day in resource_data.days]
-                sheet.append((label, sum(values, Decimal(0)), *values))
+            self._append_html_rows(sheet, resource_data.days)
             databook.add_sheet(sheet)
         return databook
+
+    @classmethod
+    def _append_html_rows(cls, sheet: tablib.Dataset, days: tuple[PayslipDay, ...]) -> None:
+        for field_name, label in REPORT_FIELDS:
+            values = tuple(getattr(day.live, field_name) for day in days)
+            cls._append_html_row(sheet, label, values)
+            if field_name == 'leave_hours':
+                cls._append_special_leave_rows(sheet, days)
+                cls._append_sick_rows(sheet, days)
+
+    @classmethod
+    def _append_special_leave_rows(cls, sheet: tablib.Dataset, days: tuple[PayslipDay, ...]) -> None:
+        reasons = sorted(
+            {
+                day.live.special_leave_reason
+                for day in days
+                if day.live.special_leave_reason and day.live.special_leave_hours
+            }
+        )
+        for reason in reasons:
+            values = tuple(
+                day.live.special_leave_hours if day.live.special_leave_reason == reason else Decimal(0) for day in days
+            )
+            cls._append_html_row(sheet, _('Special leave ({title})').format(title=reason), values)
+
+    @classmethod
+    def _append_sick_rows(cls, sheet: tablib.Dataset, days: tuple[PayslipDay, ...]) -> None:
+        protocols = sorted({day.live.protocol_number or '' for day in days if day.live.is_sick}) or ['']
+        for protocol in protocols:
+            values = tuple(
+                day.live.due_hours if day.live.is_sick and (day.live.protocol_number or '') == protocol else Decimal(0)
+                for day in days
+            )
+            label = _('Sick {protocol}').format(protocol=protocol) if protocol else _('Sick')
+            cls._append_html_row(sheet, label, values)
+
+    @staticmethod
+    def _append_html_row(sheet: tablib.Dataset, label: object, values: Sequence[Decimal | int]) -> None:
+        total = sum((Decimal(value) for value in values), Decimal(0))
+        sheet.append((label, total, *values))

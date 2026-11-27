@@ -50,28 +50,28 @@
         <div class="flex justify-center">
             <a href="{% url 'export_report' current_month %}{% if can_filter_all %}?{{ filter_query }}{% endif %}" class="button">{% translate "Download report" %}</a>
         </div>
-        {% for report_block in report_blocks %}
+        {% for resource_data, sheet in report_data.resource_sheets %}
             <div class="report-container">
                 <table class="report-table">
                     <thead>
                     <tr class="table-header-row">
                         <td class="row-header " colspan="2">
                             <strong>{{ forloop.counter }}
-                                - {{ report_block.resource.last_name }}</strong> {{ report_block.resource.first_name }}
+                                - {{ resource_data.resource.last_name }}</strong> {{ resource_data.resource.first_name }}
                         </td>
-                        {% for cell in report_block.rows.0.cells|slice:"1:" %}
+                        {% for day in resource_data.days %}
                             <td>
-                                {% if cell.value.holiday %}X{% endif %}
+                                {% if day.live.holiday %}X{% endif %}
                             </td>
                         {% endfor %}
                     </tr>
                     <tr class="table-header-row">
-                        <td class="row-header">{% translate "Days" %} {{ report_block.rows.0.cells.0.render }}</td>
+                        <td class="row-header">{% translate "Days" %} {{ resource_data.workdays }}</td>
                         <td>{% translate "Total HH" %}</td>
-                        {% for cell in report_block.rows.0.cells|slice:"1:" %}
-                            <td class="{% if not cell.value.nwd %}workday{% endif %} {% if not cell.value.submitted %}pending{% endif %}">
-                                <p>{{ cell.value.day_of_week_short_i18n }}</p>
-                                <p>{{ cell.value.date.day }}</p>
+                        {% for day in resource_data.days %}
+                            <td class="{% if day.live.is_workday %}workday{% endif %} {% if not day.live.submitted %}pending{% endif %}">
+                                <p>{{ day.day_of_week_short_i18n }}</p>
+                                <p>{{ day.date.day }}</p>
                             </td>
                         {% endfor %}
 
@@ -79,24 +79,37 @@
                     </thead>
                     <tbody>
 
-                    {% for row in report_block.rows|slice:"1:" %}
-                        <tr class="row-data">
-                            <td class="row-header">{{ row.cells.0.render }}</td>
-                            {% for cell in row.cells|slice:"1:" %}
-                                <td class="cell-data {% if cell.nwd %}non-workday{% endif %}">
-                                    {% if cell.negative %}
-                                        <span class="text-red-500">{{ cell.render }}</span>
+                    {% if resource_data.has_data %}
+                        {% for row in sheet %}
+                            <tr class="row-data">
+                                <td class="row-header">{{ row.0 }}</td>
+                                <td class="cell-data {% if row.1|is_negative %}negative{% endif %}">
+                                    {% if row.1|is_negative %}
+                                        <span class="text-red-500">{{ row.1|floatformat }}</span>
                                     {% else %}
-                                        {{ cell.render }}
+                                        {{ row.1|floatformat }}
                                     {% endif %}
                                 </td>
-                            {% endfor %}
-                        </tr>
-                        {% empty %}
+                                {% for day in resource_data.days %}
+                                    {% with day_index=forloop.counter0|add:2 %}
+                                        {% with value=row|at:day_index %}
+                                            <td class="cell-data {% if not day.live.is_workday %}non-workday{% endif %} {% if value|is_negative %}negative{% endif %}">
+                                                {% if value|is_negative %}
+                                                    <span class="text-red-500">{{ value|floatformat }}</span>
+                                                {% elif value %}
+                                                    {{ value|floatformat }}
+                                                {% endif %}
+                                            </td>
+                                        {% endwith %}
+                                    {% endwith %}
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    {% else %}
                         <tr class="row-data">
-                            <td class="text-left" colspan="{{ report_block.width }}">{% translate "No time entries available" %}</td>
+                            <td class="text-left" colspan="{{ resource_data.days|length|add:2 }}">{% translate "No time entries available" %}</td>
                         </tr>
-                    {% endfor %}
+                    {% endif %}
                     </tbody>
                 </table>
             </div>

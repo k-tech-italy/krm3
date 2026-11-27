@@ -1,4 +1,6 @@
 import typing
+from collections.abc import Sequence
+from typing import Any
 
 from django import template
 from django.utils.safestring import SafeString
@@ -13,6 +15,16 @@ register = template.Library()
 @register.simple_tag
 def report_section(block: 'ReportBlock') -> SafeString | str:
     return format_html(tpl_block, block.resource.last_name, block.resource.first_name)
+
+
+@register.filter
+def at(sequence: Sequence[Any], index: int) -> Any:
+    return sequence[index]
+
+
+@register.filter
+def is_negative(value: object) -> bool:
+    return str(value).startswith('-')
 
 
 tpl_block = """<div class="overflow-x-auto rounded-md shadow mb-4">
