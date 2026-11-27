@@ -12,6 +12,8 @@ from testutils.factories import (
     ExtraHolidayFactory,
     ResourceFactory,
     SpecialLeaveReasonFactory,
+    TaskEntryFactory,
+    TaskFactory,
     TimesheetSubmissionFactory,
     UserFactory,
     create_contract_without_scheduled_hours,
@@ -77,6 +79,41 @@ def test_payslip_values_from_contract_zero_due_hours_is_not_workday():
 
     assert values.due_hours == Decimal(0)
     assert values.is_workday is False
+
+
+@pytest.mark.django_db
+def test_payslip_values_from_entry_uses_contract_schedule_for_due_hours_and_workday():
+    contract = ContractFactory(
+        period=CONTRACT_PERIOD,
+        working_schedule={'mon': 8, 'tue': 4, 'wed': 0, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0},
+    )
+    entry = DayEntryFactory(contract=contract, day=_dt('2025-06-03'), due_hours=Decimal(0))
+
+    values = PayslipDayData.from_entry(entry)
+
+    assert values.due_hours == Decimal('4.00')
+    assert values.is_workday is True
+
+
+@pytest.mark.django_db
+def test_payslip_values_from_entry_sums_task_hours():
+    contract = ContractFactory(period=CONTRACT_PERIOD)
+    entry = DayEntryFactory(
+        resource=contract.resource, contract=contract, day=_dt('2025-06-03'), due_hours=Decimal('8.00')
+    )
+    task = TaskFactory(resource=contract.resource, contract=contract, period=contract.period)
+    TaskEntryFactory(
+        day_entry=entry,
+        task=task,
+        day_shift_hours=Decimal('5.00'),
+        night_shift_hours=Decimal('2.00'),
+    )
+
+    values = PayslipDayData.from_entry(entry, entry.taskentry_set.all())
+
+    assert values.day_hours == Decimal('5.00')
+    assert values.night_hours == Decimal('2.00')
+    assert values.regular_hours == Decimal('7.00')
 
 
 @pytest.mark.django_db

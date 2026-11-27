@@ -19,6 +19,7 @@ from krm3.timesheet.utils import calculate_regular_hours
 from krm3.utils import i18n
 
 if TYPE_CHECKING:
+    from krm3.core.models import TaskEntry
 
     class PreparedResource(Resource):
         contract_set: Any
@@ -259,23 +260,45 @@ class PayslipDayData:
     is_sick: bool = False
 
     @classmethod
-    def from_entry(cls, entry: DayEntry | None) -> Self:
+    def from_entry(cls, entry: DayEntry | None, task_entries: Iterable[TaskEntry] = ()) -> Self:
         if entry is None:
             return cls()
+
+        tasks = tuple(task_entries)
+        bank = Decimal(entry.bank)
+        contract = entry.contract
+        contract_day = contract.get_ktday(entry.day, silent=True) if contract else None
+        contract_due_hours = contract.get_due_hours(entry.day) if contract_day else Decimal(0)
+        due_hours = Decimal(entry.due_hours) or contract_due_hours
+
+        def hours(task_attr: str, entry_value: Any) -> Decimal:
+            if tasks:
+                return sum((Decimal(getattr(task, task_attr)) for task in tasks), Decimal(0))
+            return Decimal(entry_value)
+
+        day_hours = hours('day_shift_hours', entry.day_hours)
+        night_hours = hours('night_shift_hours', entry.night_hours)
+        on_call_hours = hours('on_call_hours', entry.on_call_hours)
+        travel_hours = hours('travel_hours', entry.travel_hours)
+
         return cls(
-            bank=Decimal(entry.bank),
-            due_hours=Decimal(entry.due_hours),
-            regular_hours=entry.regular_hours,
-            day_hours=Decimal(entry.day_hours),
-            night_hours=Decimal(entry.night_hours),
-            on_call_hours=Decimal(entry.on_call_hours),
-            travel_hours=Decimal(entry.travel_hours),
-            holiday_hours=Decimal(entry.due_hours) if entry.asked_holiday else Decimal(0),
+            bank=bank,
+            due_hours=due_hours,
+            regular_hours=calculate_regular_hours(
+                worked_hours=day_hours + night_hours + travel_hours,
+                bank=bank,
+                due_hours=due_hours,
+            ),
+            day_hours=day_hours,
+            night_hours=night_hours,
+            on_call_hours=on_call_hours,
+            travel_hours=travel_hours,
+            holiday_hours=due_hours if entry.asked_holiday else Decimal(0),
             leave_hours=Decimal(entry.leave_hours),
             rest_hours=Decimal(entry.rest_hours),
             overtime_hours=Decimal(entry.overtime_hours),
             meal_vouchers=entry.meal_voucher,
-            is_workday=entry.is_workday,
+            is_workday=contract_day is not None and contract_due_hours > 0,
             submitted=entry.closed,
             holiday=entry.is_holiday,
             special_leave_hours=Decimal(entry.special_leave_hours),
@@ -291,7 +314,7 @@ class PayslipDayData:
         contract_day = contract.get_ktday(day, silent=True)
         holiday = bool(contract_day and contract_day.is_holiday)
         due_hours = contract.get_due_hours(day)
-        return cls(due_hours=due_hours, is_workday=due_hours > 0 and not holiday, holiday=holiday)
+        return cls(due_hours=due_hours, is_workday=contract_day is not None and due_hours > 0, holiday=holiday)
 
 
 @dataclass(frozen=True)
@@ -341,9 +364,13 @@ class PayslipResourceData:
     def export_label(self) -> str:
         return f'{self.index} - {self.resource.last_name.upper()} {self.resource.first_name}'
 
+    @cached_property
+    def export_days(self) -> tuple[PayslipDayData, ...]:
+        return tuple(day.export for day in self.days)
+
     @property
     def export_rows(self) -> list[PayslipRow]:
-        days = tuple(day.export for day in self.days)
+        days = self.export_days
         return [
             PayslipRow(label=label, values=tuple(_export_value(day, label.key) for day in days))
             for label in _export_labels(days)
@@ -361,11 +388,14 @@ class PayslipDatabook(tablib.Databook):
         self._dates = dates
 
     @cached_property
+    def export_days(self) -> list[tuple[PayslipDayData, ...]]:
+        return [resource.export_days for resource in self._raw_data]
+
+    @cached_property
     def export_sheets(self) -> list[tablib.Dataset]:
         headers = [_('Days'), _('Total HH'), *[f'{i18n.short_day_of_week(day)}\n{day.day}' for day in self._dates]]
         sheets = []
-        for resource_data in self._raw_data:
-            days = tuple(day.export for day in resource_data.days)
+        for resource_data, days in zip(self._raw_data, self.export_days, strict=True):
             working_days = sum(day.is_workday for day in days)
             sheet_headers = [_('Days {working_days}').format(working_days=working_days), *headers[1:]]
             sheet = tablib.Dataset(title=resource_data.label, headers=sheet_headers)
@@ -405,6 +435,7 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         resources = resources.prefetch_related(
             Prefetch('contract_set', queryset=contracts),
             'dayentry_set__special_leave_reason',
+            'dayentry_set__taskentry_set',
             Prefetch('timesheetsubmission_set', queryset=submissions.order_by('period')),
         )
 
@@ -412,6 +443,7 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         for index, resource in enumerate(resources, start=1):
             resource = cast('PreparedResource', resource)
             entries = {entry.day: entry for entry in resource.dayentry_set.all()}
+            task_entries = {entry.day: list(entry.taskentry_set.all()) for entry in entries.values()}
             resource_contracts = list(resource.contract_set.all())
             resource_submissions = list(resource.timesheetsubmission_set.all())
             reasons = _snapshot_reasons(resource_submissions)
@@ -423,7 +455,7 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
             for day in self.dates():
                 entry = entries.get(day)
                 if entry is not None:
-                    values = PayslipDayData.from_entry(entry)
+                    values = PayslipDayData.from_entry(entry, task_entries.get(day, ()))
                 else:
                     contract = next((contract for contract in resource_contracts if day in contract.period), None)
                     values = PayslipDayData.from_contract(contract, day)
