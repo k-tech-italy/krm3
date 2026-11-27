@@ -260,13 +260,18 @@ class PayslipDayData:
     is_sick: bool = False
 
     @classmethod
-    def from_entry(cls, entry: DayEntry | None, task_entries: Iterable[TaskEntry] = ()) -> Self:
+    def from_entry(
+        cls,
+        entry: DayEntry | None,
+        task_entries: Iterable[TaskEntry] = (),
+        contract: Contract | None = None,
+    ) -> Self:
         if entry is None:
             return cls()
 
         tasks = tuple(task_entries)
         bank = Decimal(entry.bank)
-        contract = entry.contract
+        contract = contract if contract is not None else entry.contract
         contract_day = contract.get_ktday(entry.day, silent=True) if contract else None
         contract_due_hours = contract.get_due_hours(entry.day) if contract_day else Decimal(0)
         due_hours = Decimal(entry.due_hours) or contract_due_hours
@@ -437,7 +442,9 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
             tasks=False,
             project_id=None,
         ).order_by('last_name', 'first_name')
-        contracts = Contract.objects.filter(period__overlap=period).order_by('period')
+        contracts = (
+            Contract.objects.filter(period__overlap=period).order_by('period').select_related('base_in__country')
+        )
 
         if user.has_any_perm('core.manage_any_timesheet', 'core.view_any_timesheet'):
             resources = resources.filter(
@@ -470,10 +477,10 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
             days = []
             for day in self.dates():
                 entry = entries.get(day)
+                contract = next((contract for contract in resource_contracts if day in contract.period), None)
                 if entry is not None:
-                    values = PayslipDayData.from_entry(entry, task_entries.get(day, ()))
+                    values = PayslipDayData.from_entry(entry, task_entries.get(day, ()), contract=contract)
                 else:
-                    contract = next((contract for contract in resource_contracts if day in contract.period), None)
                     values = PayslipDayData.from_contract(contract, day)
                 days.append(PayslipDay(date=day, live=values, persisted=entry is not None, snapshot=snapshots.get(day)))
             result.append(PayslipResourceData(index=index, resource=resource, days=tuple(days)))

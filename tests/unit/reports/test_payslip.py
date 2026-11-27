@@ -3,6 +3,8 @@ from decimal import Decimal
 
 import pytest
 from django.conf import settings
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils.translation import gettext as _
 
 from testutils.date_utils import _dt
@@ -139,6 +141,27 @@ def test_payslip_report_builds_live_sheet_for_resource():
     assert row[_('Total HH')] == Decimal('7.50')
     assert row[_day_headers()[0]] == Decimal('7.50')
     assert row[_day_headers()[1]] == Decimal(0)
+
+
+@pytest.mark.django_db
+def test_payslip_report_reuses_prefetched_contracts():
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    contract = ContractFactory(resource=resource, period=CONTRACT_PERIOD)
+    for day in _days():
+        DayEntryFactory(resource=resource, contract=contract, day=day, due_hours=Decimal(8), day_hours=Decimal(8))
+
+    with CaptureQueriesContext(connection) as queries:
+        PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    statements = [query['sql'] for query in queries.captured_queries]
+    assert not [sql for sql in statements if 'FROM "core_contract"' in sql and '"core_contract"."id" =' in sql]
+    assert not [sql for sql in statements if 'FROM "core_city"' in sql]
+    assert not [sql for sql in statements if 'FROM "core_country"' in sql]
+    constance_value_queries = sum(
+        'SELECT "constance_constance"."id", "constance_constance"."value" FROM' in sql for sql in statements
+    )
+    assert constance_value_queries <= 1
 
 
 @pytest.mark.django_db
