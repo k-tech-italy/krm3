@@ -2,14 +2,25 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
+from django.conf import settings
 from django.utils.translation import gettext as _
 
 from testutils.date_utils import _dt
-from testutils.factories import ContractFactory, DayEntryFactory, ResourceFactory, UserFactory
+from testutils.factories import (
+    ContractFactory,
+    DayEntryFactory,
+    ExtraHolidayFactory,
+    ResourceFactory,
+    SpecialLeaveReasonFactory,
+    TimesheetSubmissionFactory,
+    UserFactory,
+    create_contract_without_scheduled_hours,
+)
 
-from krm3.core.models import Contract
+from krm3.core.models import Contract, TimesheetSubmission
 from krm3.reports.payslip import PayslipReport, PayslipDayData
 from krm3.utils import i18n
+from krm3.utils._extra_holidays import extra_holidays
 
 PERIOD = (_dt('2025-06-02'), _dt('2025-06-04'))
 CONTRACT_PERIOD = (_dt('2025-06-01'), _dt('2025-07-01'))
@@ -30,6 +41,10 @@ def _day_headers(period=PERIOD) -> list[str]:
 
 def _row(sheet, label: str) -> dict:
     return next(row for row in sheet.dict if row[_('Days')] == label)
+
+
+def _export_row(sheet, label: str) -> tuple:
+    return next(tuple(row.values()) for row in sheet.dict if str(next(iter(row.values()))) == str(label))
 
 
 def test_payslip_values_from_contract_without_contract_is_empty():
@@ -149,3 +164,121 @@ def test_payslip_report_fills_missing_days_from_contract_schedule():
     row = _row(report.processed_data.sheets()[0], _('Due hours'))
     assert [row[header] for header in _day_headers(period)] == [Decimal('4.00'), Decimal(0), Decimal('8.00')]
     assert row[_('Total HH')] == Decimal('12.00')
+
+
+@pytest.mark.django_db
+def test_payslip_report_export_falls_back_to_live_data_without_submission():
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    contract = create_contract_without_scheduled_hours(resource, PERIOD)
+    DayEntryFactory(
+        resource=resource,
+        contract=contract,
+        day=_days()[0],
+        due_hours=Decimal('8.00'),
+        day_hours=Decimal('6.00'),
+        night_hours=Decimal('1.50'),
+    )
+
+    report = PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    row = _export_row(report.processed_data.export_sheets[0], _('Regular hours'))
+    assert row[2] == Decimal('7.50')
+
+
+@pytest.mark.django_db
+def test_payslip_report_export_prefers_submission_snapshot():
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    contract = create_contract_without_scheduled_hours(resource, PERIOD)
+    DayEntryFactory(
+        resource=resource,
+        contract=contract,
+        day=_days()[0],
+        due_hours=Decimal('8.00'),
+        day_hours=Decimal('6.00'),
+        night_hours=Decimal('1.50'),
+    )
+    submission = TimesheetSubmissionFactory(resource=resource, period=PERIOD)
+    snapshot = submission.calculate_timesheet()
+    snapshot['day_entries'][0].update({'due_hours': '8.00', 'day_hours': '8.00', 'night_hours': '0.00'})
+    TimesheetSubmission.objects.filter(pk=submission.pk).update(timesheet=snapshot)
+
+    report = PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    live_row = _row(report.processed_data.sheets()[0], _('Regular hours'))
+    export_row = _export_row(report.processed_data.export_sheets[0], _('Regular hours'))
+    assert live_row[_day_headers()[0]] == Decimal('7.50')
+    assert export_row[1] == Decimal('8.00')
+    assert export_row[2] == Decimal('8.00')
+
+
+@pytest.mark.django_db
+def test_payslip_report_export_parses_legacy_submission():
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    create_contract_without_scheduled_hours(resource, PERIOD)
+    submission = TimesheetSubmissionFactory(resource=resource, period=PERIOD)
+    day = str(_days()[0])
+    TimesheetSubmission.objects.filter(pk=submission.pk).update(
+        timesheet={
+            'days': {day: {'hol': False, 'nwd': False, 'meal_voucher': 1}},
+            'time_entries': [{'date': day, 'day_shift_hours': '7.00'}],
+            'schedule': {day: 8},
+        }
+    )
+
+    report = PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    assert _export_row(report.processed_data.export_sheets[0], _('Regular hours'))[2] == Decimal('7.00')
+    assert _export_row(report.processed_data.export_sheets[0], _('Meal voucher'))[2] == 1
+
+
+@pytest.mark.django_db
+def test_payslip_report_export_marks_holiday_from_current_submission():
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    period = (_dt('2030-03-04'), _dt('2030-03-07'))
+    day = period[0]
+    create_contract_without_scheduled_hours(resource, period)
+    extra_holidays.clear()
+    ExtraHolidayFactory(period=(day, day + dt.timedelta(days=1)), country_codes=[settings.HOLIDAYS_CALENDAR])
+    submission = TimesheetSubmissionFactory(resource=resource, period=period)
+    TimesheetSubmission.objects.filter(pk=submission.pk).update(timesheet=submission.calculate_timesheet())
+
+    report = PayslipReport(period, user, [Contract.ContractType.EMPLOYEE])
+
+    markers = tuple(report.processed_data.export_sheets[0].dict[0].values())[2:]
+    assert markers == ('X', '', '')
+
+
+@pytest.mark.django_db
+def test_payslip_report_export_adds_special_leave_and_sick_rows():
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    contract = create_contract_without_scheduled_hours(resource, PERIOD)
+    reason = SpecialLeaveReasonFactory(title='Vacation')
+    DayEntryFactory(
+        resource=resource,
+        contract=contract,
+        day=_days()[0],
+        due_hours=Decimal('8.00'),
+        day_hours=Decimal('6.00'),
+        special_leave_hours=Decimal('2.00'),
+        special_leave_reason=reason,
+    )
+    DayEntryFactory(
+        resource=resource,
+        contract=contract,
+        day=_days()[1],
+        due_hours=Decimal('8.00'),
+        is_sick=True,
+        protocol_number='P123',
+    )
+
+    report = PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    labels = [str(row[0]) for row in (tuple(row.values()) for row in report.processed_data.export_sheets[0].dict)]
+    assert _('Special leave ({sl_title})').format(sl_title='Vacation') in labels
+    assert _('Sick {protocol}').format(protocol='P123') in labels
+    assert str(_('Sick')) not in labels
