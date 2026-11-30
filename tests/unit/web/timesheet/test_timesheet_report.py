@@ -54,6 +54,25 @@ def test_timesheet_report_shows_day_entry_hours_and_totals(admin_client):
     assert rows['Travel'][0] == '2'
 
 
+def test_timesheet_report_shows_full_hour_precision(admin_client):
+    contract = ContractFactory()
+    DayEntryFactory(
+        contract=contract,
+        resource=contract.resource,
+        day=_dt('2025-06-03'),
+        due_hours=Decimal(8),
+        day_hours=Decimal('7.25'),
+    )
+
+    response = admin_client.get(reverse('report-month', args=['202506']))
+
+    assert response.status_code == 200
+    table = _get_resource_table(response, contract.resource)
+    assert table is not None
+    rows = _get_report_rows(table)
+    assert rows['Day shift hours'][0] == '7.25'
+
+
 @pytest.mark.parametrize(
     'excluded_contract_type',
     [

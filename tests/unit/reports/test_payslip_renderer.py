@@ -87,3 +87,39 @@ def test_payslip_workbook_writes_no_data_message_for_empty_resource():
 
     ws = cast('Worksheet', workbook.active)
     assert ws['A3'].value == _('No data available')
+
+
+def test_payslip_workbook_renders_persisted_zero_entries():
+    days = tuple(PayslipDay(date=day, live=PayslipDayData(), persisted=True) for day in DATES)
+    resource_data = PayslipResourceData(
+        index=1,
+        resource=Resource(last_name='Zero', first_name='Resource'),
+        days=days,
+    )
+    renderer = PayslipWorkbookRenderer(title='Report')
+    workbook = renderer(PayslipDatabook([resource_data], DATES))
+
+    ws = cast('Worksheet', workbook.active)
+    assert ws['A3'].value == _('Regular hours')
+
+
+def test_payslip_workbook_renders_snapshot_only_entries():
+    days = tuple(
+        PayslipDay(
+            date=day,
+            live=PayslipDayData(),
+            persisted=False,
+            snapshot=PayslipDayData(due_hours=Decimal(8), regular_hours=Decimal(8)),
+        )
+        for day in DATES
+    )
+    resource_data = PayslipResourceData(
+        index=1,
+        resource=Resource(last_name='Snapshot', first_name='Resource'),
+        days=days,
+    )
+    renderer = PayslipWorkbookRenderer(title='Report')
+    workbook = renderer(PayslipDatabook([resource_data], DATES))
+
+    ws = cast('Worksheet', workbook.active)
+    assert ws['A3'].value == _('Regular hours')

@@ -6,6 +6,8 @@ from django import template
 from django.utils.safestring import SafeString
 from django.utils.html import format_html
 
+from krm3.utils import numbers
+
 if typing.TYPE_CHECKING:
     from krm3.timesheet.report import ReportBlock
 
@@ -27,7 +29,13 @@ def is_negative(value: object) -> bool:
     return str(value).startswith('-')
 
 
-tpl_block = """<div class="overflow-x-auto rounded-md shadow mb-4">
+@register.filter
+def normal(value: object) -> str:
+    return numbers.normal(value)
+
+
+tpl_block = """
+<div class="overflow-x-auto rounded-md shadow mb-4">
                 <table class="min-w-full leading-normal text-right text-zinc-900 border-2
                  font-semibold border-collapse">
                     <thead>

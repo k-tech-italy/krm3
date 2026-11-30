@@ -85,9 +85,9 @@
                                 <td class="row-header">{{ row.0 }}</td>
                                 <td class="cell-data {% if row.1|is_negative %}negative{% endif %}">
                                     {% if row.1|is_negative %}
-                                        <span class="text-red-500">{{ row.1|floatformat }}</span>
+                                        <span class="text-red-500">{{ row.1|normal }}</span>
                                     {% else %}
-                                        {{ row.1|floatformat }}
+                                        {{ row.1|normal }}
                                     {% endif %}
                                 </td>
                                 {% for day in resource_data.days %}
@@ -95,9 +95,9 @@
                                         {% with value=row|at:day_index %}
                                             <td class="cell-data {% if not day.live.is_workday %}non-workday{% endif %} {% if value|is_negative %}negative{% endif %}">
                                                 {% if value|is_negative %}
-                                                    <span class="text-red-500">{{ value|floatformat }}</span>
+                                                    <span class="text-red-500">{{ value|normal }}</span>
                                                 {% elif value %}
-                                                    {{ value|floatformat }}
+                                                    {{ value|normal }}
                                                 {% endif %}
                                             </td>
                                         {% endwith %}

@@ -15,8 +15,6 @@ from krm3.web.report_styles import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-
     from openpyxl.cell.cell import Cell
     from openpyxl.worksheet.worksheet import Worksheet
 
@@ -54,7 +52,3 @@ def style_value(cell: Cell, *, workday: bool, alternate: bool) -> None:
         cell.fill = non_workday_fill
     elif alternate:
         cell.fill = light_grey_fill
-
-
-def has_data(rows: Iterable[tuple[object, ...]]) -> bool:
-    return any(value not in (None, '', 0) for row in rows for value in row[1:])

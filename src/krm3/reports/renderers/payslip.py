@@ -6,7 +6,6 @@ import openpyxl
 from django.utils.translation import gettext as _
 
 from krm3.reports.renderers.xlsx import (
-    has_data,
     style_day_header,
     style_header,
     style_label,
@@ -34,10 +33,10 @@ class PayslipWorkbookRenderer:
         ws.column_dimensions['A'].width = 30
 
         current_row = 1
-        for sheet, days in zip(databook.export_sheets, databook.export_days, strict=True):
+        for resource_data, sheet, days in databook.export_data:
             if current_row > 1:
                 current_row += 2
-            current_row = self._write_sheet(ws, sheet, days, current_row)
+            current_row = self._write_sheet(ws, sheet, days, current_row, resource_data.has_data)
 
         return workbook
 
@@ -47,6 +46,7 @@ class PayslipWorkbookRenderer:
         sheet: tablib.Dataset,
         days: Sequence[PayslipDayData],
         current_row: int,
+        has_data: bool,
     ) -> int:
         for col, value in enumerate(tuple(sheet[0]), 1):
             style_header(write_cell(ws, current_row, col, value))
@@ -57,11 +57,11 @@ class PayslipWorkbookRenderer:
             style_day_header(write_cell(ws, current_row, col, value), workday=workday)
         current_row += 1
 
-        rows = [tuple(row) for row in sheet[1:]]
-        if not has_data(rows):
+        if not has_data:
             write_cell(ws, current_row, 1, _('No data available'))
             return current_row + 1
 
+        rows = [tuple(row) for row in sheet[1:]]
         for lnum, row in enumerate(rows):
             label, total, *values = row
             alternate = bool(lnum % 2)

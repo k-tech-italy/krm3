@@ -142,6 +142,7 @@ def _current_snapshot_days(
             special_leave_reason=reasons.get(int(reason_id)) if reason_id is not None else None,
             protocol_number=entry.get('protocol_number'),
             is_sick=bool(entry.get('is_sick')),
+            sick_hours=due_hours if entry.get('is_sick') else Decimal(0),
         )
     return result
 
@@ -172,6 +173,7 @@ def _legacy_snapshot_days(timesheet: Mapping[str, Any], reasons: Mapping[int, st
             (entry.get('protocol_number') for entry in entries if entry.get('protocol_number')),
             None,
         )
+        parsed_sick_hours = [_decimal(entry.get('sick_hours')) for entry in entries]
         holiday = bool(day_data.get('hol'))
         result[day] = PayslipDayData(
             bank=bank_to - bank_from,
@@ -192,7 +194,8 @@ def _legacy_snapshot_days(timesheet: Mapping[str, Any], reasons: Mapping[int, st
             special_leave_hours=sum((_decimal(entry.get('special_leave_hours')) for entry in entries), Decimal(0)),
             special_leave_reason=reasons.get(int(reason_id)) if reason_id is not None else None,
             protocol_number=protocol_number,
-            is_sick=any(_decimal(entry.get('sick_hours')) > 0 for entry in entries),
+            is_sick=any(value > 0 for value in parsed_sick_hours),
+            sick_hours=sum(parsed_sick_hours, Decimal(0)),
         )
     return result
 
@@ -211,9 +214,9 @@ def _export_value(day: PayslipDayData, key: str) -> Decimal | int | None:
         return day.special_leave_hours if day.special_leave_reason == reason else None
     if key.startswith('sick_'):
         protocol = key.removeprefix('sick_')
-        return day.due_hours if day.is_sick and day.protocol_number == protocol else None
+        return day.effective_sick_hours if day.is_sick and day.protocol_number == protocol else None
     if key == 'sick':
-        return day.due_hours if day.is_sick and not day.protocol_number else None
+        return day.effective_sick_hours if day.is_sick and not day.protocol_number else None
     value = getattr(day, EXPORT_FIELD_MAP.get(key, key))
     return value or None
 
@@ -258,6 +261,11 @@ class PayslipDayData:
     special_leave_reason: str | None = None
     protocol_number: str | None = None
     is_sick: bool = False
+    sick_hours: Decimal | None = None
+
+    @property
+    def effective_sick_hours(self) -> Decimal:
+        return self.sick_hours if self.sick_hours is not None else self.due_hours
 
     @classmethod
     def from_entry(
@@ -274,7 +282,9 @@ class PayslipDayData:
         contract = contract if contract is not None else entry.contract
         contract_day = contract.get_ktday(entry.day, silent=True) if contract else None
         contract_due_hours = contract.get_due_hours(entry.day) if contract_day else Decimal(0)
-        due_hours = Decimal(entry.due_hours) or contract_due_hours
+        due_hours = Decimal(entry.due_hours)
+        if not due_hours and not entry.is_holiday:
+            due_hours = contract_due_hours
 
         def hours(task_attr: str, entry_value: Any) -> Decimal:
             if tasks:
@@ -303,13 +313,14 @@ class PayslipDayData:
             rest_hours=Decimal(entry.rest_hours),
             overtime_hours=Decimal(entry.overtime_hours),
             meal_vouchers=entry.meal_voucher,
-            is_workday=contract_day is not None and contract_due_hours > 0,
+            is_workday=not entry.is_holiday and contract_day is not None and contract_due_hours > 0,
             submitted=entry.closed,
             holiday=entry.is_holiday,
             special_leave_hours=Decimal(entry.special_leave_hours),
             special_leave_reason=entry.special_leave_reason.title if entry.special_leave_reason else None,
             protocol_number=entry.protocol_number,
             is_sick=entry.is_sick,
+            sick_hours=due_hours if entry.is_sick else Decimal(0),
         )
 
     @classmethod
@@ -375,7 +386,7 @@ class PayslipResourceData:
 
     @property
     def has_data(self) -> bool:
-        return any(day.persisted for day in self.days)
+        return any(day.persisted or day.snapshot is not None for day in self.days)
 
     @property
     def workdays(self) -> int:
@@ -425,6 +436,10 @@ class PayslipDatabook(tablib.Databook):
                 sheet.append(row.export())
             sheets.append(sheet)
         return sheets
+
+    @cached_property
+    def export_data(self) -> list[tuple[PayslipResourceData, tablib.Dataset, tuple[PayslipDayData, ...]]]:
+        return list(zip(self._raw_data, self.export_sheets, self.export_days, strict=True))
 
 
 class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iterable[str]]]):
@@ -530,7 +545,9 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         protocols = sorted({day.live.protocol_number or '' for day in days if day.live.is_sick}) or ['']
         for protocol in protocols:
             values = tuple(
-                day.live.due_hours if day.live.is_sick and (day.live.protocol_number or '') == protocol else Decimal(0)
+                day.live.effective_sick_hours
+                if day.live.is_sick and (day.live.protocol_number or '') == protocol
+                else Decimal(0)
                 for day in days
             )
             label = _('Sick {protocol}').format(protocol=protocol) if protocol else _('Sick')

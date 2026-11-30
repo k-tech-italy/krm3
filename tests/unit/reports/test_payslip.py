@@ -98,6 +98,20 @@ def test_payslip_values_from_entry_uses_contract_schedule_for_due_hours_and_work
 
 
 @pytest.mark.django_db
+def test_payslip_values_from_entry_holiday_does_not_use_contract_schedule():
+    contract = ContractFactory(
+        period=CONTRACT_PERIOD,
+        working_schedule={'mon': 8, 'tue': 4, 'wed': 0, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0},
+    )
+    entry = DayEntryFactory(contract=contract, day=_dt('2025-06-03'), due_hours=Decimal(0), is_holiday=True)
+
+    values = PayslipDayData.from_entry(entry)
+
+    assert values.due_hours == Decimal(0)
+    assert values.is_workday is False
+
+
+@pytest.mark.django_db
 def test_payslip_values_from_entry_sums_task_hours():
     contract = ContractFactory(period=CONTRACT_PERIOD)
     entry = DayEntryFactory(
@@ -292,6 +306,27 @@ def test_payslip_report_export_parses_legacy_submission():
 
     assert _export_row(report.processed_data.export_sheets[0], _('Regular hours'))[2] == Decimal('7.00')
     assert _export_row(report.processed_data.export_sheets[0], _('Meal voucher'))[2] == 1
+
+
+@pytest.mark.django_db
+def test_payslip_report_export_uses_legacy_sick_hours():
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    create_contract_without_scheduled_hours(resource, PERIOD)
+    submission = TimesheetSubmissionFactory(resource=resource, period=PERIOD)
+    day = str(_days()[0])
+    TimesheetSubmission.objects.filter(pk=submission.pk).update(
+        timesheet={
+            'days': {day: {'hol': False, 'nwd': False}},
+            'time_entries': [{'date': day, 'sick_hours': '4.00', 'protocol_number': 'P123'}],
+            'schedule': {day: 8},
+        }
+    )
+
+    report = PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    label = _('Sick {protocol}').format(protocol='P123')
+    assert _export_row(report.processed_data.export_sheets[0], label)[2] == Decimal('4.00')
 
 
 @pytest.mark.django_db
