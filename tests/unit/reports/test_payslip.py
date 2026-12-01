@@ -22,7 +22,7 @@ from testutils.factories import (
 )
 
 from krm3.core.models import Contract, TimesheetSubmission
-from krm3.reports.payslip import PayslipReport, PayslipDayData
+from krm3.reports.payslip import PayslipDayData, PayslipReport, _snapshot_holiday
 from krm3.utils import i18n
 from krm3.utils._extra_holidays import extra_holidays
 
@@ -81,6 +81,21 @@ def test_payslip_values_from_contract_zero_due_hours_is_not_workday():
 
     assert values.due_hours == Decimal(0)
     assert values.is_workday is False
+
+
+@pytest.mark.django_db
+def test_payslip_values_from_contract_outside_period_raises():
+    contract = ContractFactory(period=CONTRACT_PERIOD)
+
+    with pytest.raises(ValueError, match='Date outside contract period'):
+        PayslipDayData.from_contract(contract, _dt('2025-08-01'))
+
+
+@pytest.mark.django_db
+def test_snapshot_holiday_ignores_incomplete_work_schedule():
+    contract = ContractFactory(period=CONTRACT_PERIOD, working_schedule={'mon': 8})
+
+    assert _snapshot_holiday([contract], _dt('2025-06-03'), {}) is False
 
 
 @pytest.mark.django_db
@@ -176,6 +191,31 @@ def test_payslip_report_reuses_prefetched_contracts():
         'SELECT "constance_constance"."id", "constance_constance"."value" FROM' in sql for sql in statements
     )
     assert constance_value_queries <= 1
+
+
+@pytest.mark.django_db
+def test_payslip_report_reuses_contract_calendar_days(monkeypatch):
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    contract = create_contract_without_scheduled_hours(resource, CONTRACT_PERIOD)
+    for day in _days():
+        DayEntryFactory(resource=resource, contract=contract, day=day, due_hours=Decimal(8))
+    submission = TimesheetSubmissionFactory(resource=resource, period=PERIOD)
+    TimesheetSubmission.objects.filter(pk=submission.pk).update(timesheet=submission.calculate_timesheet())
+
+    calls = []
+    original_get_ktday = Contract.get_ktday
+
+    def spy_get_ktday(self, day, silent=False):
+        calls.append((self.pk, day.date if hasattr(day, 'date') else day))
+        return original_get_ktday(self, day, silent=silent)
+
+    monkeypatch.setattr(Contract, 'get_ktday', spy_get_ktday)
+
+    PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    assert len(calls) == len(_days())
+    assert set(calls) == {(contract.pk, day) for day in _days()}
 
 
 @pytest.mark.django_db

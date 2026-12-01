@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Self, cast, override
 import tablib
 from django.db.models import Prefetch
 from django.utils.translation import gettext_lazy as _
-from ktcalendars import KTDateRange
+from ktcalendars import KTDateRange, KTDay
 
 from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TimesheetSubmission, User
 from krm3.reports.generator import ReportGenerator
@@ -73,12 +73,36 @@ def _schedule_value(schedule: Mapping[Any, Any], raw_day: str, day: dt.date) -> 
     return _decimal(schedule.get(raw_day, schedule.get(day)))
 
 
-def _snapshot_holiday(contracts: Sequence[Contract], day: dt.date) -> bool:
+def _contract_due_hours(contract: Contract, contract_day: KTDay | None) -> Decimal:
+    if contract_day is None or contract_day.is_holiday:
+        return Decimal(0)
+    return Decimal(contract.work_schedule[contract_day.day_of_week_short.casefold()])
+
+
+@dataclass(frozen=True)
+class _ContractCalendarDay:
+    contract_day: KTDay | None
+
+    @classmethod
+    def get(cls, contract: Contract, day: dt.date, cache: _CalendarDayCache) -> Self:
+        key = (contract.pk, day)
+        if key not in cache:
+            cache[key] = cls(contract_day=contract.get_ktday(day, silent=True))
+        return cache[key]
+
+    @property
+    def holiday(self) -> bool:
+        return bool(self.contract_day and self.contract_day.is_holiday)
+
+
+type _CalendarDayCache = dict[tuple[int, dt.date], _ContractCalendarDay]
+
+
+def _snapshot_holiday(contracts: Sequence[Contract], day: dt.date, cache: _CalendarDayCache) -> bool:
     contract = next((contract for contract in contracts if day in contract.period), None)
     if contract is None:
         return False
-    contract_day = contract.get_ktday(day, silent=True)
-    return bool(contract_day and contract_day.is_holiday)
+    return _ContractCalendarDay.get(contract, day, cache).holiday
 
 
 def _snapshot_reasons(submissions: Iterable[TimesheetSubmission]) -> dict[int, str]:
@@ -93,14 +117,17 @@ def _snapshot_reasons(submissions: Iterable[TimesheetSubmission]) -> dict[int, s
 
 
 def _current_snapshot_days(
-    timesheet: Mapping[str, Any], reasons: Mapping[int, str], contracts: Sequence[Contract]
+    timesheet: Mapping[str, Any],
+    reasons: Mapping[int, str],
+    contracts: Sequence[Contract],
+    calendar_cache: _CalendarDayCache,
 ) -> dict[dt.date, PayslipDayData]:
     schedule = timesheet.get('schedule', {})
     result: dict[dt.date, PayslipDayData] = {}
     for raw_day in timesheet.get('days', []):
         day = dt.date.fromisoformat(str(raw_day))
         due_hours = _schedule_value(schedule, str(raw_day), day)
-        holiday = _snapshot_holiday(contracts, day)
+        holiday = _snapshot_holiday(contracts, day, calendar_cache)
         result[day] = PayslipDayData(
             due_hours=due_hours,
             is_workday=not holiday and due_hours > 0,
@@ -201,10 +228,13 @@ def _legacy_snapshot_days(timesheet: Mapping[str, Any], reasons: Mapping[int, st
 
 
 def _snapshot_days(
-    timesheet: Mapping[str, Any], reasons: Mapping[int, str], contracts: Sequence[Contract]
+    timesheet: Mapping[str, Any],
+    reasons: Mapping[int, str],
+    contracts: Sequence[Contract],
+    calendar_cache: _CalendarDayCache,
 ) -> dict[dt.date, PayslipDayData]:
     if 'day_entries' in timesheet:
-        return _current_snapshot_days(timesheet, reasons, contracts)
+        return _current_snapshot_days(timesheet, reasons, contracts, calendar_cache)
     return _legacy_snapshot_days(timesheet, reasons)
 
 
@@ -273,6 +303,8 @@ class PayslipDayData:
         entry: DayEntry | None,
         task_entries: Iterable[TaskEntry] = (),
         contract: Contract | None = None,
+        *,
+        calendar_day: _ContractCalendarDay | None = None,
     ) -> Self:
         if entry is None:
             return cls()
@@ -280,8 +312,10 @@ class PayslipDayData:
         tasks = tuple(task_entries)
         bank = Decimal(entry.bank)
         contract = contract if contract is not None else entry.contract
-        contract_day = contract.get_ktday(entry.day, silent=True) if contract else None
-        contract_due_hours = contract.get_due_hours(entry.day) if contract_day else Decimal(0)
+        if calendar_day is None and contract is not None:
+            calendar_day = _ContractCalendarDay(contract_day=contract.get_ktday(entry.day, silent=True))
+        contract_day = calendar_day.contract_day if calendar_day is not None else None
+        contract_due_hours = _contract_due_hours(contract, contract_day) if contract is not None else Decimal(0)
         due_hours = Decimal(entry.due_hours)
         if not due_hours and not entry.is_holiday:
             due_hours = contract_due_hours
@@ -313,7 +347,7 @@ class PayslipDayData:
             rest_hours=Decimal(entry.rest_hours),
             overtime_hours=Decimal(entry.overtime_hours),
             meal_vouchers=entry.meal_voucher,
-            is_workday=not entry.is_holiday and contract_day is not None and contract_due_hours > 0,
+            is_workday=not entry.is_holiday and contract_due_hours > 0,
             submitted=entry.closed,
             holiday=entry.is_holiday,
             special_leave_hours=Decimal(entry.special_leave_hours),
@@ -324,13 +358,17 @@ class PayslipDayData:
         )
 
     @classmethod
-    def from_contract(cls, contract: Contract | None, day: dt.date) -> Self:
+    def from_contract(
+        cls, contract: Contract | None, day: dt.date, *, calendar_day: _ContractCalendarDay | None = None
+    ) -> Self:
         if contract is None:
             return cls()
-        contract_day = contract.get_ktday(day, silent=True)
-        holiday = bool(contract_day and contract_day.is_holiday)
-        due_hours = contract.get_due_hours(day)
-        return cls(due_hours=due_hours, is_workday=contract_day is not None and due_hours > 0, holiday=holiday)
+        if calendar_day is None:
+            calendar_day = _ContractCalendarDay(contract_day=contract.get_ktday(day, silent=True))
+        if calendar_day.contract_day is None:
+            raise ValueError(_('Date outside contract period'))
+        due_hours = _contract_due_hours(contract, calendar_day.contract_day)
+        return cls(due_hours=due_hours, is_workday=due_hours > 0, holiday=calendar_day.holiday)
 
 
 @dataclass(frozen=True)
@@ -478,6 +516,7 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         )
 
         result: PayslipRawData = []
+        calendar_cache: _CalendarDayCache = {}
         for index, resource in enumerate(resources, start=1):
             resource = cast('PreparedResource', resource)
             entries = {entry.day: entry for entry in resource.dayentry_set.all()}
@@ -487,16 +526,21 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
             reasons = _snapshot_reasons(resource_submissions)
             snapshots: dict[dt.date, PayslipDayData] = {}
             for submission in resource_submissions:
-                snapshots.update(_snapshot_days(submission.timesheet or {}, reasons, resource_contracts))
+                snapshots.update(
+                    _snapshot_days(submission.timesheet or {}, reasons, resource_contracts, calendar_cache)
+                )
 
             days = []
             for day in self.dates():
                 entry = entries.get(day)
                 contract = next((contract for contract in resource_contracts if day in contract.period), None)
+                calendar_day = _ContractCalendarDay.get(contract, day, calendar_cache) if contract else None
                 if entry is not None:
-                    values = PayslipDayData.from_entry(entry, task_entries.get(day, ()), contract=contract)
+                    values = PayslipDayData.from_entry(
+                        entry, task_entries.get(day, ()), contract=contract, calendar_day=calendar_day
+                    )
                 else:
-                    values = PayslipDayData.from_contract(contract, day)
+                    values = PayslipDayData.from_contract(contract, day, calendar_day=calendar_day)
                 days.append(PayslipDay(date=day, live=values, persisted=entry is not None, snapshot=snapshots.get(day)))
             result.append(PayslipResourceData(index=index, resource=resource, days=tuple(days)))
         return result
