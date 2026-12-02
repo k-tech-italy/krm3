@@ -49,10 +49,8 @@ def _cell_for(report, resource, day) -> AbsenceReportCell:
 
 
 def _entry(**kwargs) -> DayEntry:
-    entry = DayEntry()
-    for key, value in kwargs.items():
-        setattr(entry, key, value)
-    return entry
+    defaults = {'day_hours': Decimal(0), 'night_hours': Decimal(0), 'travel_hours': Decimal(0)}
+    return DayEntry(**(defaults | kwargs))
 
 
 class TestAbsenceFromDayEntry:
@@ -66,7 +64,10 @@ class TestAbsenceFromDayEntry:
         assert Absence.from_day_entry(_entry(asked_holiday=True)) == [Absence(AbsenceKind.HOLIDAY)]
 
     def test_calendar_holiday(self):
-        assert Absence.from_day_entry(_entry(is_holiday=True)) == [Absence(AbsenceKind.HOLIDAY)]
+        assert Absence.from_day_entry(_entry(is_holiday=True)) == []
+
+    def test_calendar_holiday_with_worked_hours(self):
+        assert Absence.from_day_entry(_entry(is_holiday=True, day_hours=Decimal('8.00'))) == []
 
     def test_sick(self):
         assert Absence.from_day_entry(_entry(is_sick=True)) == [Absence(AbsenceKind.SICK)]
