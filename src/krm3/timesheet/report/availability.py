@@ -9,6 +9,7 @@ from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
 from ktcalendars.types import KTDayType
+from typing_extensions import deprecated
 
 from krm3.core.models import DayEntry, Resource, TaskEntry
 from krm3.timesheet.report.online import ReportBlock, ReportRow
@@ -49,6 +50,10 @@ class AvailabilityReportDC:
         self.days = list(self.period)
 
 
+@deprecated(
+    'Use `krm3.reports.availability.AvailabilityReport` instead.',
+    category=None,
+)
 class AvailabilityReport:
     """The report will show all resources active in the date interval in one table.
 
@@ -103,6 +108,7 @@ class AvailabilityReport:
             }
 
 
+@deprecated('Use `krm3.reports.availability.AvailabilityReport` instead.')
 class AvailabilityReportOnline(AvailabilityReport):
     """Online HTML report for availability/absences."""
 

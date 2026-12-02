@@ -9,7 +9,7 @@ from testutils.web import _assert_homepage_content
 
 from krm3.timesheet.report.task import TimesheetTaskReportOnline
 
-class TestTimesheetTaskReport:
+class TestLegacyTimesheetTaskReport:
     @pytest.fixture(autouse=True)
     def setup_task_report_test_data(self, admin_user):
         self.user = admin_user
