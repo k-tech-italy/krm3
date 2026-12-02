@@ -5,8 +5,9 @@ from enum import Enum
 from typing import NamedTuple, Self, cast, override
 
 import tablib
+from django.db.models import Prefetch
 from django.utils.translation import gettext_lazy as _
-from ktcalendars import KTCalendar, KTDay
+from ktcalendars import KTCalendar, KTDateRange, KTDay
 
 from krm3.core.models import Contract, DayEntry, Project, Resource, ResourceQuerySet
 from krm3.reports.generator import Period, ReportGenerator
@@ -92,20 +93,26 @@ class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int 
 
     @override
     def _collect(self, project_id: int | None) -> ResourceQuerySet:
+        last_day = self.period_end - dt.timedelta(days=1)
+        period = KTDateRange.from_start_end(self.period_start, last_day)
+        contracts = (
+            Contract.objects.filter(period__overlap=period).select_related('base_in__country').order_by('period')
+        )
         resources = resources_in_period(
             start_date=self.period_start,
-            end_date=self.period_end - dt.timedelta(days=1),
+            end_date=last_day,
             tasks=False,
             project_id=project_id,
-        ).prefetch_related('contract_set')
+        ).prefetch_related(Prefetch('contract_set', queryset=contracts))
 
         calendars: dict[str, KTCalendar] = {}
+        days = list(self.dates())
         for resource in resources:
             for contract in resource.contract_set.all():
                 if (code := contract.calendar_code) not in calendars:
                     calendars[code] = KTCalendar(country_code=code)
                     self._workday_cache |= {
-                        (day, code): KTDay(day, ktcalendar=calendars[code]).is_workday for day in self.dates()
+                        (day, code): KTDay(day, ktcalendar=calendars[code]).is_workday for day in days
                     }
 
         return cast('ResourceQuerySet', resources)
