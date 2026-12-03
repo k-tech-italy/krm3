@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -8,6 +9,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any, Self, cast, override
 
 import tablib
+from constance import config
 from django.db.models import Prefetch
 from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
@@ -485,6 +487,11 @@ class PayslipDatabook(tablib.Databook):
 
 
 class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iterable[str]]]):
+    @cached_property
+    def default_schedule(self) -> dict[str, Any]:
+        """Parse the configured default schedule once, and only if a contract needs it."""
+        return json.loads(config.DEFAULT_RESOURCE_SCHEDULE)
+
     @override
     def _collect(
         self,
@@ -538,6 +545,8 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
             for day in self.dates():
                 entry = entries.get(day)
                 contract = next((contract for contract in resource_contracts if day in contract.period), None)
+                if contract is not None:
+                    contract.working_schedule = contract.working_schedule or self.default_schedule
                 calendar_day = _ContractCalendarDay.get(contract, day, calendar_cache) if contract else None
                 if entry is not None:
                     values = PayslipDayData.from_entry(

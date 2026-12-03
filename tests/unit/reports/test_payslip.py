@@ -193,6 +193,42 @@ def test_payslip_report_reuses_prefetched_contracts():
     assert constance_value_queries <= 1
 
 
+@pytest.mark.parametrize(
+    ('custom_schedule', 'expected_constance_queries'),
+    (
+        pytest.param(False, 1, id='default-schedule-read-once'),
+        pytest.param(True, 0, id='custom-schedule-skips-config'),
+    ),
+)
+@pytest.mark.django_db
+def test_payslip_report_reads_default_schedule_lazily(custom_schedule, expected_constance_queries):
+    user = UserFactory(is_superuser=True)
+    for _index in range(3):
+        resource = ResourceFactory()
+        contract = (
+            create_contract_without_scheduled_hours(resource, CONTRACT_PERIOD)
+            if custom_schedule
+            else ContractFactory(resource=resource, period=CONTRACT_PERIOD)
+        )
+        DayEntryFactory(
+            resource=resource, contract=contract, day=_days()[0], due_hours=Decimal(8), day_hours=Decimal(8)
+        )
+
+    with CaptureQueriesContext(connection) as queries:
+        report = PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    statements = [query['sql'] for query in queries.captured_queries]
+    constance_queries = sum(
+        'SELECT "constance_constance"."id", "constance_constance"."value" FROM' in sql for sql in statements
+    )
+    assert constance_queries == expected_constance_queries
+
+    if not custom_schedule:
+        due_hours = _row(report.processed_data.sheets()[0], _('Due hours'))
+        # No day entry on the second day: its due hours come from the resolved default schedule.
+        assert due_hours[_day_headers()[1]] == Decimal(8)
+
+
 @pytest.mark.django_db
 def test_payslip_report_reuses_contract_calendar_days(monkeypatch):
     user = UserFactory(is_superuser=True)
