@@ -417,3 +417,37 @@ def test_payslip_report_export_adds_special_leave_and_sick_rows():
     assert _('Special leave ({sl_title})').format(sl_title='Vacation') in labels
     assert _('Sick {protocol}').format(protocol='P123') in labels
     assert str(_('Sick')) not in labels
+
+
+@pytest.mark.django_db
+def test_payslip_report_export_omits_sick_rows_without_sick_hours():
+    """Zero-hour sick flags can be saved through the API/admin, although the UI blocks them.
+
+    Such entries must not produce empty Sick rows in the XLSX export. The HTML databook
+    still shows them, so the fix is deliberately limited to the export path.
+    """
+    period = (_dt('2025-06-02'), _dt('2025-06-05'))
+    days = _days(period)
+    user = UserFactory(is_superuser=True)
+    resource = ResourceFactory()
+    contract = create_contract_without_scheduled_hours(resource, period)
+    DayEntryFactory(resource=resource, contract=contract, day=days[0], due_hours=Decimal('8.00'))
+    DayEntryFactory(resource=resource, contract=contract, day=days[1], is_sick=True)
+    DayEntryFactory(
+        resource=resource,
+        contract=contract,
+        day=days[2],
+        is_sick=True,
+        protocol_number='456',
+    )
+
+    report = PayslipReport(period, user, [Contract.ContractType.EMPLOYEE])
+
+    labels = [str(row[0]) for row in (tuple(row.values()) for row in report.processed_data.export_sheets[0].dict)]
+    assert _('Regular hours') in labels
+    assert str(_('Sick')) not in labels
+    assert _('Sick {protocol}').format(protocol='456') not in labels
+
+    html_labels = [str(row[0]) for row in report.processed_data.sheets()[0]]
+    assert str(_('Sick')) in html_labels
+    assert _('Sick {protocol}').format(protocol='456') in html_labels

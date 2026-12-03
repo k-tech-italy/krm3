@@ -254,9 +254,13 @@ def _export_value(day: PayslipDayData, key: str) -> Decimal | int | None:
 def _export_labels(days: tuple[PayslipDayData, ...]) -> list[PayslipRowLabel]:
     entries: list[tuple[str, object, bool]] = []
     reasons = sorted({day.special_leave_reason for day in days if day.special_leave_reason and day.special_leave_hours})
-    protocols = sorted({day.protocol_number for day in days if day.is_sick and day.protocol_number})
+    protocols = sorted(
+        {day.protocol_number for day in days if day.is_sick and day.protocol_number and day.effective_sick_hours > 0}
+    )
     for key, label in EXPORT_FIELDS:
-        visible = key != 'sick' or any(day.is_sick and not day.protocol_number for day in days)
+        visible = key != 'sick' or any(
+            day.is_sick and not day.protocol_number and day.effective_sick_hours > 0 for day in days
+        )
         entries.append((key, label, visible))
         if key == 'leave':
             entries.extend(
