@@ -7,5 +7,6 @@ centered = Alignment(horizontal='center', vertical='center')
 thin_border = Border(
     left=Side(style='thin'), right=Side(style='thin'), top=Side(style='thin'), bottom=Side(style='thin')
 )
-nwd_fill = PatternFill(start_color='979797', end_color='979797', fill_type='solid')
+non_workday_fill = PatternFill(start_color='979797', end_color='979797', fill_type='solid')
+nwd_fill = non_workday_fill
 light_grey_fill = PatternFill(start_color='dddddd', end_color='dddddd', fill_type='solid')

@@ -1,8 +1,12 @@
 import typing
+from collections.abc import Sequence
+from typing import Any
 
 from django import template
 from django.utils.safestring import SafeString
 from django.utils.html import format_html
+
+from krm3.utils import numbers
 
 if typing.TYPE_CHECKING:
     from krm3.timesheet.report import ReportBlock
@@ -15,7 +19,23 @@ def report_section(block: 'ReportBlock') -> SafeString | str:
     return format_html(tpl_block, block.resource.last_name, block.resource.first_name)
 
 
-tpl_block = """<div class="overflow-x-auto rounded-md shadow mb-4">
+@register.filter
+def at(sequence: Sequence[Any], index: int) -> Any:
+    return sequence[index]
+
+
+@register.filter
+def is_negative(value: object) -> bool:
+    return str(value).startswith('-')
+
+
+@register.filter
+def normal(value: object) -> str:
+    return numbers.normal(value)
+
+
+tpl_block = """
+<div class="overflow-x-auto rounded-md shadow mb-4">
                 <table class="min-w-full leading-normal text-right text-zinc-900 border-2
                  font-semibold border-collapse">
                     <thead>

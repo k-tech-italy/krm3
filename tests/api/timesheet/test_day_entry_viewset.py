@@ -258,6 +258,36 @@ def test_rejects_holiday_request_on_public_holiday(api_client):
     ).exists()
 
 
+def test_accepts_sick_day_without_scheduled_hours(api_client):
+    """Document the current API anomaly: a sick day may have zero due hours.
+
+    The UI disables the Sick control when the selected day has no scheduled hours, but
+    the API and model do not enforce that rule. The resulting entry reaches timesheet
+    snapshots and payslip reports; the XLSX exporter filters its empty Sick row.
+    Tighten this test if the API starts rejecting zero-hour sick days.
+    """
+    entry_date = date(2024, 1, 2)
+    contract = ContractFactory(
+        period=(entry_date, None),
+        working_schedule={'mon': 0, 'tue': 0, 'wed': 0, 'thu': 0, 'fri': 0, 'sat': 0, 'sun': 0},
+    )
+
+    response = api_client(user=contract.resource.user).post(
+        _url(),
+        data={
+            'day': entry_date.isoformat(),
+            'resource': contract.resource_id,
+            'is_sick': True,
+        },
+        format='json',
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    day_entry = DayEntry.objects.get(resource=contract.resource, day=entry_date)
+    assert day_entry.is_sick is True
+    assert day_entry.due_hours == Decimal('0.00')
+
+
 @pytest.mark.parametrize(
     'entry_data',
     (

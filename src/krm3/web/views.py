@@ -31,8 +31,8 @@ from krm3.core.forms import UserProfileForm
 from krm3.core.models import Contract, Project, Resource, SavedFilter, Task, UserProfile
 from krm3.core.models.documents import ProtectedDocument as Document
 from krm3.reports.availability import AvailabilityReport
-from krm3.timesheet.report.payslip import TimesheetReportOnline
-from krm3.timesheet.report.payslip_report import TimesheetReportExport
+from krm3.reports.payslip import PayslipReport
+from krm3.reports.renderers import PayslipWorkbookRenderer
 from krm3.timesheet.report.task import TimesheetTaskReportOnline
 from krm3.web.document_filter import DocumentFilter
 from krm3.web.report_styles import centered, header_alignment, header_fill, header_font, nwd_fill, thin_border
@@ -316,15 +316,18 @@ class ReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         if export:
             ctx = self._get_base_context()
             title = ctx['title']
+            report = PayslipReport(
+                (ctx['start'], ctx['end'] + datetime.timedelta(days=1)),
+                cast('UserType', self.request.user),
+                **self._get_filter_kwargs(),
+            )
+            renderer = PayslipWorkbookRenderer(title=_('Resource report {title}').format(title=title))
+            workbook = report.render(renderer)
+
             response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             filename = f'report_{slugify(title)}.xlsx'
             response['Content-Disposition'] = f'attachment; filename="{filename}"'
-            report = TimesheetReportExport(
-                ctx['start'], ctx['end'], cast('UserType', self.request.user), **self._get_filter_kwargs()
-            )
-
-            # FIXME: `response` is incompatible with `payslip_report.StreamWriter`
-            report.write_excel(response, _('Resource report {title}').format(title=title))
+            workbook.save(response)
             return response
         return super().get(request, *args, **kwargs)
 
@@ -379,10 +382,12 @@ class ReportView(LoginRequiredMixin, ReportMixin, TemplateView):
             ctx['selected_contract_types'] = report_kwargs['contract_types']
             ctx['filter_query'] = urlencode({'contract_type': report_kwargs['contract_types']}, doseq=True)
 
-        report_blocks = TimesheetReportOnline(
-            ctx['start'], ctx['end'], cast('UserType', self.request.user), **report_kwargs
+        report = PayslipReport(
+            (ctx['start'], ctx['end'] + datetime.timedelta(days=1)),
+            cast('UserType', self.request.user),
+            **report_kwargs,
         )
-        ctx['report_blocks'] = report_blocks.report_html()
+        ctx['report_data'] = report.processed_data
         return ctx
 
 
