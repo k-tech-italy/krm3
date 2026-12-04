@@ -1,8 +1,7 @@
-import typing
 from decimal import Decimal as D  # noqa: N817
 
 
-def normal(val: typing.Any) -> str:  # noqa: N802
+def normal(val: object) -> str:  # noqa: N802
     """Normalize a value to string by trying to remove trailing zeroes."""
     if val is None:
         return ''

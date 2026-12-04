@@ -32,8 +32,8 @@ from krm3.core.models import Contract, Project, Resource, SavedFilter, Task, Use
 from krm3.core.models.documents import ProtectedDocument as Document
 from krm3.reports.availability import AvailabilityReport
 from krm3.reports.payslip import PayslipReport
-from krm3.reports.renderers import PayslipWorkbookRenderer
-from krm3.timesheet.report.task import TimesheetTaskReportOnline
+from krm3.reports.renderers import PayslipWorkbookRenderer, TaskWorkbookRenderer
+from krm3.reports.task import TaskReport
 from krm3.web.document_filter import DocumentFilter
 from krm3.web.report_styles import centered, header_alignment, header_fill, header_font, nwd_fill, thin_border
 
@@ -408,11 +408,18 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         ctx = self._get_base_context()
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename="task_report_{ctx["current_month"]}.xlsx"'
-        report = TimesheetTaskReportOnline(
-            ctx['start'], ctx['end'], cast('UserType', self.request.user), **self._get_filter_kwargs()
-        )
-        report.write_excel(response, str(ctx['title']), tasks_only=self._tasks_only())
+        workbook = self._get_report(ctx).render(TaskWorkbookRenderer(title=str(ctx['title'])))
+        workbook.save(response)
         return response
+
+    def _get_report(self, ctx: dict[str, Any]) -> TaskReport:
+        """Build the report for the month in `ctx` with the filters selected in the request."""
+        return TaskReport(
+            (ctx['start'], ctx['end'] + datetime.timedelta(days=1)),
+            cast('UserType', self.request.user),
+            tasks_only=self._tasks_only(),
+            **self._get_filter_kwargs(),
+        )
 
     def _get_filter_kwargs(self) -> dict[str, Any]:
         """Return the report filters selected in the request.
@@ -493,10 +500,7 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         context['selected_resource'] = selected_resource
         context['selected_task'] = selected_task
 
-        report_blocks = TimesheetTaskReportOnline(
-            ctx['start'], ctx['end'], cast('UserType', self.request.user), **self._get_filter_kwargs()
-        )
-        context['report_blocks'] = report_blocks.report_html(tasks_only=tasks_only)
+        context['report_data'] = self._get_report(ctx).processed_data
         context['tasks_only'] = tasks_only
         # the export link repeats the filters applied to the page
         export_filters = {'project': selected_project, 'resource': selected_resource, 'task': selected_task}
