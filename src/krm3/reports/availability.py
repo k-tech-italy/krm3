@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
@@ -13,7 +13,7 @@ from krm3.reports.generator import Period, ReportGenerator
 from krm3.timesheet.report.queries import resources_in_period
 
 
-type WorkdayMapping = dict[tuple[datetime.date, str], bool]
+type WorkdayMapping = dict[tuple[dt.date, str], bool]
 
 
 class AbsenceKind(Enum):
@@ -42,7 +42,7 @@ class Absence(NamedTuple):
         """Build the absences described by a DayEntry (or none for a missing entry)."""
         if entry is None:
             return []
-        if entry.is_holiday or entry.asked_holiday:
+        if entry.asked_holiday:
             return [cls(AbsenceKind.HOLIDAY)]
         if entry.is_sick:
             return [cls(AbsenceKind.SICK)]
@@ -64,7 +64,7 @@ class Absence(NamedTuple):
 class AbsenceReportCell:
     """Ad-hoc data structure retaining only the absence data for one day cell."""
 
-    date: datetime.date
+    date: dt.date
     resource: Resource
     absences: list[Absence] = field(default_factory=list)
     is_workday: bool = True
@@ -77,9 +77,10 @@ class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int 
     """The availability report generator.
 
     Shows all resources active in the period in a single table: one row per
-    resource and one column per day. A resource is available on a given day
-    if they have a contract covering it and is not sick, did not ask for
-    holidays, and is not due to be on holiday given their calendar.
+    resource and one column per day. A day cell shows absence markers for
+    requested holidays, sickness, leave, special leave, and rest hours.
+    Calendar holidays and weekly rest days are styled as non-workdays; they do
+    not produce an `H` marker on their own.
     """
 
     @override
@@ -93,7 +94,7 @@ class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int 
     def _collect(self, project_id: int | None) -> ResourceQuerySet:
         resources = resources_in_period(
             start_date=self.period_start,
-            end_date=self.period_end - datetime.timedelta(days=1),
+            end_date=self.period_end - dt.timedelta(days=1),
             tasks=False,
             project_id=project_id,
         ).prefetch_related('contract_set')
@@ -141,7 +142,7 @@ class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int 
 
     def _is_workday(
         self,
-        day: datetime.date,
+        day: dt.date,
         entry: DayEntry | None,
         contract: Contract | None,
     ) -> bool:
@@ -156,11 +157,11 @@ class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int 
             return self._workday_cache[(day, contract.calendar_code)]
         return False
 
-    def _contract_covers(self, contract: Contract, day: datetime.date) -> bool:
+    def _contract_covers(self, contract: Contract, day: dt.date) -> bool:
         """Return True if the contract period covers the day (lower inclusive, upper exclusive)."""
         lower = contract.period.lower
         upper = contract.period.upper
         return (lower is None or day >= lower) and (upper is None or day < upper)
 
-    def _day_header(self, day: datetime.date) -> str:
+    def _day_header(self, day: dt.date) -> str:
         return f'{_(day.strftime("%a"))}\n{day.day}'

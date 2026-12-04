@@ -13,6 +13,36 @@ from testutils.factories import (
 )
 from testutils.web import _assert_homepage_content
 
+
+@freeze_time('2025-08-10')
+def test_availability_view_worked_sunday_has_no_holiday_marker(admin_client):
+    resource = ResourceFactory()
+    ContractFactory(resource=resource)
+    DayEntryFactory(
+        resource=resource,
+        day=_dt('2025-08-03'),  # Sunday, weekly rest day
+        is_holiday=True,
+        day_hours=8,
+    )
+
+    response = admin_client.get(reverse('availability'))
+
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.content, 'html.parser')
+    table = soup.find('table', class_='report-table')
+    data_rows = table.find('tbody').find_all('tr', class_='row-data')
+    resource_row = next(
+        row
+        for row in data_rows
+        if f'{resource.first_name} {resource.last_name}' in row.find('td', class_='row-header').get_text()
+    )
+    cell_data = [cell.get_text().strip() for cell in resource_row.find_all('td', class_='cell-data')]
+    cell_by_day = dict(zip(range(1, len(cell_data) + 1), cell_data, strict=True))
+
+    assert 'H' not in cell_data
+    assert cell_by_day[3] == ''
+
+
 @freeze_time('2025-08-10')
 def test_availability_view_current_month(admin_client):
     resource = ResourceFactory()
