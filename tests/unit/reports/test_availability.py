@@ -2,6 +2,8 @@ import datetime
 from decimal import Decimal
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils.translation import gettext as _
 
 from testutils.date_utils import _dt
@@ -151,6 +153,22 @@ def test_instantiation_returns_tablib_dataset():
     report = AvailabilityReport(AUGUST, None)
     assert isinstance(report, ReportGenerator)
     assert report.processed_data is not None
+
+
+@pytest.mark.django_db
+def test_report_reuses_prefetched_contracts():
+    resources = [ResourceFactory(), ResourceFactory(), ResourceFactory()]
+    for resource in resources:
+        contract = ContractFactory(resource=resource, period=AUGUST)
+        DayEntryFactory(resource=resource, contract=contract, day=_days()[0])
+
+    with CaptureQueriesContext(connection) as queries:
+        AvailabilityReport(AUGUST, None)
+
+    statements = [query['sql'] for query in queries.captured_queries]
+    assert not [sql for sql in statements if 'FROM "core_contract"' in sql and '"core_contract"."id" =' in sql]
+    assert not [sql for sql in statements if 'FROM "core_city"' in sql]
+    assert not [sql for sql in statements if 'FROM "core_country"' in sql]
 
 
 @pytest.mark.django_db
