@@ -15,7 +15,7 @@ from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
 
 from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TimesheetSubmission, User
-from krm3.reports.generator import ReportGenerator
+from krm3.reports.generator import Period, ReportGenerator
 from krm3.timesheet.report.queries import resources_in_period
 from krm3.timesheet.utils import calculate_regular_hours
 from krm3.utils import i18n
@@ -487,6 +487,17 @@ class PayslipDatabook(tablib.Databook):
 
 
 class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iterable[str]]]):
+    @override
+    def __init__(
+        self,
+        period: Period,
+        user: User,
+        contract_types: Iterable[str] = (Contract.ContractType.EMPLOYEE,),
+    ) -> None:
+        # explicit signature: the generic's parameter list carries neither names nor defaults, so type
+        # checkers would otherwise treat `contract_types` as a required positional-only argument
+        super().__init__(period, user, contract_types)
+
     @cached_property
     def default_schedule(self) -> dict[str, Any]:
         """Parse the configured default schedule once, and only if a contract needs it."""
