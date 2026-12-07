@@ -4,6 +4,7 @@ import datetime
 import json
 import logging
 import typing
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast, override
 
@@ -391,6 +392,15 @@ class ReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         return ctx
 
 
+def _filter_choices(choices: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """Return the options of a filter dropdown, preceded by an "All (count)" option.
+
+    The count comes from the options themselves, so the dropdown costs a single query.
+    """
+    options = dict(choices)
+    return {'': f'{_("All")} ({len(options)})'} | options
+
+
 class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
     login_url = '/admin/login/'
     template_name = 'task_report.html'
@@ -482,19 +492,10 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         context['can_filter_all'] = can_filter_all
 
         if can_filter_all:
-            projects_qs = Project.objects.all()
-            resources_qs = Resource.objects.all()
-            tasks_qs = Task.objects.all()
-
-            context['projects'] = {'': f'{_("All")} ({projects_qs.count()})'} | {
-                str(p.id): str(p) for p in projects_qs.order_by('name')
-            }
-            context['resources'] = {'': f'{_("All")} ({resources_qs.count()})'} | {
-                str(r.id): str(r) for r in resources_qs.order_by('last_name')
-            }
-
-            task_titles = tasks_qs.order_by('title').values_list('title', flat=True).distinct()
-            context['tasks'] = {'': f'{_("All")} ({task_titles.count()})'} | {title: title for title in task_titles}
+            context['projects'] = _filter_choices((str(p.pk), str(p)) for p in Project.objects.order_by('name'))
+            context['resources'] = _filter_choices((str(r.pk), str(r)) for r in Resource.objects.order_by('last_name'))
+            task_titles = Task.objects.order_by('title').values_list('title', flat=True).distinct()
+            context['tasks'] = _filter_choices((title, title) for title in task_titles)
 
         context['selected_project'] = selected_project
         context['selected_resource'] = selected_resource

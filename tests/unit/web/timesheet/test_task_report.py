@@ -2,6 +2,8 @@ import datetime
 import re
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from freezegun import freeze_time
 from testutils.date_utils import _dt
@@ -378,3 +380,18 @@ def test_task_report_page_shows_only_own_resource_without_permission(resource_cl
     content = response.content.decode()
     assert str(task_report_page_data['task']) not in content
     assert f'{resource_client._resource.last_name}' in content
+
+
+@pytest.mark.django_db
+def test_task_report_page_builds_filter_dropdowns_without_count_queries(admin_client, task_report_page_data):
+    resource, task = task_report_page_data['resource'], task_report_page_data['task']
+    TaskFactory(title='Analysis', project=task.project, resource=resource, period=(_dt('2025-06-01'), None))
+
+    with CaptureQueriesContext(connection) as ctx:
+        response = admin_client.get(reverse('task-report-month', args=['202506']))
+
+    assert response.context['projects'] == {'': 'All (1)', str(task.project.pk): 'Page project'}
+    assert response.context['resources'] == {'': 'All (1)', str(resource.pk): str(resource)}
+    # duplicate titles count once
+    assert response.context['tasks'] == {'': 'All (1)', 'Analysis': 'Analysis'}
+    assert not [q['sql'] for q in ctx.captured_queries if 'COUNT(' in q['sql']]
