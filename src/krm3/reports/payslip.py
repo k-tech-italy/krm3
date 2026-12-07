@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import cached_property
@@ -21,6 +20,8 @@ from krm3.timesheet.utils import calculate_regular_hours
 from krm3.utils import i18n
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
     from krm3.core.models import TaskEntry
 
     class PreparedResource(Resource):
@@ -486,7 +487,7 @@ class PayslipDatabook(tablib.Databook):
         return list(zip(self._raw_data, self.export_sheets, self.export_days, strict=True))
 
 
-class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iterable[str]]]):
+class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
     @override
     def __init__(
         self,
@@ -494,9 +495,9 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         user: User,
         contract_types: Iterable[str] = (Contract.ContractType.EMPLOYEE,),
     ) -> None:
-        # explicit signature: the generic's parameter list carries neither names nor defaults, so type
-        # checkers would otherwise treat `contract_types` as a required positional-only argument
-        super().__init__(period, user, contract_types)
+        self.user = user
+        self.contract_types = contract_types
+        super().__init__(period)
 
     @cached_property
     def default_schedule(self) -> dict[str, Any]:
@@ -504,7 +505,8 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         return json.loads(config.DEFAULT_RESOURCE_SCHEDULE)
 
     @override
-    def _collect(self, user: User, contract_types: Iterable[str]) -> PayslipRawData:
+    def _collect(self) -> PayslipRawData:
+        user, contract_types = self.user, self.contract_types
         last_day = self.period_end - dt.timedelta(days=1)
         period = KTDateRange.from_start_end(self.period_start, last_day)
         resources = resources_in_period(

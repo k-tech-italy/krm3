@@ -207,7 +207,7 @@ class TaskReportDatabook(tablib.Databook):
         )
 
 
-class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, int | None, int | None, str | None]]):
+class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
     """Port of the legacy task report to the tablib-based report pipeline.
 
     The data is collected with the same rules as the legacy report: days covered by a
@@ -219,9 +219,10 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
     def __init__(
         self, period: Period, user: User, *, tasks_only: bool = False, **filters: Unpack[TaskReportFilters]
     ) -> None:
+        self.user = user
         self.tasks_only = tasks_only
-        # positionally: the generic's parameter list gives `_collect`'s arguments no names
-        super().__init__(period, user, filters.get('project'), filters.get('resource'), filters.get('task_title'))
+        self.filters = filters
+        super().__init__(period)
 
     @cached_property
     def default_schedule(self) -> dict[str, Any]:
@@ -229,13 +230,11 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
         return json.loads(config.DEFAULT_RESOURCE_SCHEDULE)
 
     @override
-    def _collect(
-        self,
-        user: User,
-        project: int | None,
-        resource: int | None,
-        task_title: str | None,
-    ) -> TaskReportRawData:
+    def _collect(self) -> TaskReportRawData:
+        user = self.user
+        project = self.filters.get('project')
+        resource = self.filters.get('resource')
+        task_title = self.filters.get('task_title')
         last_day = self.period_end - dt.timedelta(days=1)
         period = KTDateRange.from_start_end(self.period_start, last_day)
         can_filter_all = user.has_any_perm('core.manage_any_timesheet', 'core.view_any_timesheet')
