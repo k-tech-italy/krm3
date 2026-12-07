@@ -42,6 +42,9 @@ MEDIA_URL = env('MEDIA_URL')
 PRIVATE_MEDIA_ROOT = env('PRIVATE_MEDIA_ROOT')
 PRIVATE_MEDIA_URL = env('PRIVATE_MEDIA_URL')
 
+# the frontend sends expense attachments base64-encoded in the JSON body: Django's 2.5 MB default is too small
+DATA_UPLOAD_MAX_MEMORY_SIZE = env('DATA_UPLOAD_MAX_MEMORY_SIZE')
+
 # django-simple-dms storage - use private media storage for documents
 DMS_DOCUMENT_STORAGE = 'krm3.core.storage.PrivateMediaStorage'
 
