@@ -32,7 +32,7 @@ Examples:
 
 - `title`: The name of the payment type, unique among its siblings.
 - `parent`: The parent payment type, if any. Payment types form a tree and are displayed
-  with their full path, e.g. `Company:CCA`.
+  with their full path, e.g. `Company:CCA` (sent by the API as `fullTitle`).
 - `active`: Whether the payment type can still be used.
 - `personal_expense`: Whether the <glossary:Expense> was paid with the
   <glossary:Resource>'s own money (`True`) or with Company means such as a company credit
