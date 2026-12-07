@@ -10,8 +10,8 @@ from ktcalendars import KTDay
 from krm3.utils.numbers import safe_dec
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
-    from krm3.core.models import Contract, DayEntry, Resource, TaskEntry, TimesheetSubmission
+    from collections.abc import Iterable, Iterator, Mapping
+    from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TaskEntry, TimesheetSubmission
     from ktcalendars.types import KTDayType
 
 te_calc_map = {
@@ -32,6 +32,13 @@ te_calc_map = {
 
 
 _decimal_value = lambda value: Decimal(str(value or 0))
+
+
+def snapshot_special_leave_reason_ids(submission: TimesheetSubmission) -> set[int]:
+    """Return the ids of the special leave reasons referenced by a submission's snapshot, in either format."""
+    timesheet_data = submission.timesheet or {}
+    entries = timesheet_data.get('day_entries', timesheet_data.get('time_entries', []))
+    return {entry['special_leave_reason'] for entry in entries if entry.get('special_leave_reason') is not None}
 
 
 def _total(field: str, day_entries: list[dict]) -> Decimal:
@@ -126,7 +133,11 @@ class Krm3Day(KTDay):
 
     @classmethod
     def from_submission(
-        cls, submission: TimesheetSubmission, *, contracts: Iterable[Contract] | None = None
+        cls,
+        submission: TimesheetSubmission,
+        *,
+        contracts: Iterable[Contract] | None = None,
+        special_leave_reasons: Mapping[int, SpecialLeaveReason] | None = None,
     ) -> Iterator:
         """Convert the timesheet data from a `TimesheetSubmission`.
 
@@ -135,6 +146,8 @@ class Krm3Day(KTDay):
             (ideally with `base_in__country`), so they are not queried again. Days not covered by any of them
             are treated as having no contract; contracts referenced by the submission's day entries but missing
             from the list are fetched.
+        :param special_leave_reasons: special leave reasons by id, when the caller has already loaded them (see
+            `snapshot_special_leave_reason_ids`); referenced reasons missing from the mapping are fetched.
         :return: a lazy sequence of `Krm3Day`s covering the submission's time period
         """
         from krm3.core.models import Contract, DayEntry, SpecialLeaveReason, TaskEntry  # noqa: PLC0415
@@ -147,10 +160,15 @@ class Krm3Day(KTDay):
                 .order_by('period')
             )
         contracts = list(contracts)
+        # referenced reasons missing from the mapping are fetched: no query when none is missing
+        special_leave_reasons = dict(special_leave_reasons or {})
+        special_leave_reasons |= SpecialLeaveReason.objects.in_bulk(
+            snapshot_special_leave_reason_ids(submission) - special_leave_reasons.keys()
+        )
 
         timesheet_data = submission.timesheet or {}
         if 'day_entries' not in timesheet_data:
-            yield from cls._from_legacy_submission(submission, contracts)
+            yield from cls._from_legacy_submission(submission, contracts, special_leave_reasons)
             return
 
         serialized_day_entries = timesheet_data.get('day_entries', [])
@@ -166,13 +184,6 @@ class Krm3Day(KTDay):
             .select_related('base_in__country')
             .in_bulk({entry_data['contract'] for entry_data in serialized_day_entries} - contracts_by_id.keys())
         )
-        special_leave_reason_ids = {
-            entry_data['special_leave_reason']
-            for entry_data in serialized_day_entries
-            if entry_data.get('special_leave_reason') is not None
-        }
-        special_leave_reasons = SpecialLeaveReason.objects.in_bulk(special_leave_reason_ids)
-
         day_entries_by_id: dict[int, DayEntry] = {}
         day_entries_by_date: dict[datetime.date, DayEntry] = {}
         for entry_data in serialized_day_entries:
@@ -247,21 +258,17 @@ class Krm3Day(KTDay):
             yield day
 
     @classmethod
-    def _from_legacy_submission(cls, submission: TimesheetSubmission, contracts: list[Contract]) -> Iterator:
+    def _from_legacy_submission(
+        cls,
+        submission: TimesheetSubmission,
+        contracts: list[Contract],
+        special_leave_reasons: Mapping[int, SpecialLeaveReason],
+    ) -> Iterator:
         """Convert a submission saved before DayEntry and TaskEntry were introduced."""
-        from krm3.core.models import SpecialLeaveReason  # noqa: PLC0415
-
         timesheet_data = submission.timesheet or {}
         serialized_days = timesheet_data.get('days', {})
         serialized_entries = timesheet_data.get('time_entries', [])
         schedule = timesheet_data.get('schedule', {})
-
-        special_leave_reason_ids = {
-            entry_data['special_leave_reason']
-            for entry_data in serialized_entries
-            if entry_data.get('special_leave_reason') is not None
-        }
-        special_leave_reasons = SpecialLeaveReason.objects.in_bulk(special_leave_reason_ids)
 
         entries_by_date: dict[str, list[dict]] = {}
         for entry_data in serialized_entries:

@@ -15,9 +15,18 @@ from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
 
 from krm3.config import settings
-from krm3.core.models import Contract, DayEntry, Resource, Task, TaskEntry, TimesheetSubmission, User
+from krm3.core.models import (
+    Contract,
+    DayEntry,
+    Resource,
+    SpecialLeaveReason,
+    Task,
+    TaskEntry,
+    TimesheetSubmission,
+    User,
+)
 from krm3.reports.generator import Period, ReportGenerator
-from krm3.timesheet.rules import Krm3Day
+from krm3.timesheet.rules import Krm3Day, snapshot_special_leave_reason_ids
 from krm3.utils import i18n
 from krm3.utils.numbers import normal, safe_dec
 
@@ -264,7 +273,19 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
         )
 
         task_entries = self._get_task_entries(resource_ids, last_day)
-        return [self._collect_resource(db_resource, tasks_by_resource, task_entries) for db_resource in resources]
+        # one query for every special leave reason the snapshots reference, instead of one per submission
+        special_leave_reasons = SpecialLeaveReason.objects.in_bulk(
+            {
+                reason_id
+                for db_resource in resources
+                for submission in db_resource.timesheetsubmission_set.all()
+                for reason_id in snapshot_special_leave_reason_ids(submission)
+            }
+        )
+        return [
+            self._collect_resource(db_resource, tasks_by_resource, task_entries, special_leave_reasons)
+            for db_resource in resources
+        ]
 
     @staticmethod
     def _get_resources(
@@ -316,12 +337,13 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
         db_resource: Resource,
         tasks_by_resource: dict[int, list[TaskReportTask]],
         task_entries: dict[tuple[int, dt.date], list[TaskEntry]],
+        special_leave_reasons: dict[int, SpecialLeaveReason],
     ) -> TaskReportResourceData:
         resource_tasks = tuple(tasks_by_resource.get(db_resource.pk, ()))
         selected_task_ids = {task.id for task in resource_tasks}
         contracts = list(db_resource.contract_set.all())
         entries = {entry.day: entry for entry in db_resource.dayentry_set.all()}
-        snapshots = self._get_snapshots(db_resource, contracts)
+        snapshots = self._get_snapshots(db_resource, contracts, special_leave_reasons)
 
         days = []
         for day in self.dates():
@@ -332,10 +354,17 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
             days.append(self._build_day(krm_day, day_task_entries, selected_task_ids))
         return TaskReportResourceData(db_resource, resource_tasks, tuple(days))
 
-    def _get_snapshots(self, resource: Resource, contracts: list[Contract]) -> dict[dt.date, Krm3Day]:
+    def _get_snapshots(
+        self,
+        resource: Resource,
+        contracts: list[Contract],
+        special_leave_reasons: dict[int, SpecialLeaveReason],
+    ) -> dict[dt.date, Krm3Day]:
         snapshots: dict[dt.date, Krm3Day] = {}
         for submission in resource.timesheetsubmission_set.all():
-            for snapshot_day in Krm3Day.from_submission(submission, contracts=contracts):
+            for snapshot_day in Krm3Day.from_submission(
+                submission, contracts=contracts, special_leave_reasons=special_leave_reasons
+            ):
                 if self.period_start <= snapshot_day.date < self.period_end:
                     snapshots[snapshot_day.date] = snapshot_day
         return snapshots

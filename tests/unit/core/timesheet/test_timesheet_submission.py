@@ -17,7 +17,7 @@ from testutils.factories import (
     create_contract_without_scheduled_hours,
 )
 
-from krm3.timesheet.rules import Krm3Day
+from krm3.timesheet.rules import Krm3Day, snapshot_special_leave_reason_ids
 
 def _day_entry(contract, day, hours='8.00'):
     return DayEntryFactory(
@@ -587,3 +587,61 @@ def test_submission_report_does_not_fetch_contracts_of_other_resources():
 
     with pytest.raises(KeyError):
         list(Krm3Day.from_submission(submission, contracts=[]))
+
+
+def _special_leave_submission(resource, contract_id, reason_id, *, legacy=False):
+    if legacy:
+        timesheet = {
+            'days': {'2025-01-02': {'hol': False, 'nwd': False}},
+            'schedule': {'2025-01-02': 8},
+            'time_entries': [
+                {'id': 20, 'date': '2025-01-02', 'special_leave_hours': '8.00', 'special_leave_reason': reason_id}
+            ],
+        }
+    else:
+        timesheet = {
+            'days': ['2025-01-02'],
+            'schedule': {'2025-01-02': 8},
+            'day_entries': [
+                {
+                    'id': 10,
+                    'day': '2025-01-02',
+                    'contract': contract_id,
+                    'due_hours': '8.00',
+                    'special_leave_hours': '8.00',
+                    'special_leave_reason': reason_id,
+                }
+            ],
+            'task_entries': [],
+        }
+    return TimesheetSubmissionFactory.build(
+        resource=resource, period=(date(2025, 1, 1), date(2025, 2, 1)), timesheet=timesheet
+    )
+
+
+@pytest.mark.parametrize('legacy', [pytest.param(False, id='current-format'), pytest.param(True, id='legacy-format')])
+def test_submission_report_reuses_given_special_leave_reasons(django_assert_num_queries, legacy):
+    resource = ResourceFactory()
+    contract = ContractFactory(resource=resource, period=(date(2025, 1, 1), date(2025, 2, 1)))
+    reason = SpecialLeaveReasonFactory()
+    submission = _special_leave_submission(resource, contract.pk, reason.pk, legacy=legacy)
+
+    assert snapshot_special_leave_reason_ids(submission) == {reason.pk}
+    with django_assert_num_queries(0):
+        [report_day] = Krm3Day.from_submission(
+            submission, contracts=[contract], special_leave_reasons={reason.pk: reason}
+        )
+
+    assert report_day.data_special_leave_reason == reason
+
+
+@pytest.mark.parametrize('legacy', [pytest.param(False, id='current-format'), pytest.param(True, id='legacy-format')])
+def test_submission_report_fetches_special_leave_reasons_missing_from_given_ones(legacy):
+    resource = ResourceFactory()
+    contract = ContractFactory(resource=resource, period=(date(2025, 1, 1), date(2025, 2, 1)))
+    reason = SpecialLeaveReasonFactory()
+    submission = _special_leave_submission(resource, contract.pk, reason.pk, legacy=legacy)
+
+    [report_day] = Krm3Day.from_submission(submission, contracts=[contract], special_leave_reasons={})
+
+    assert report_day.data_special_leave_reason == reason
