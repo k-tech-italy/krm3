@@ -58,7 +58,21 @@ class ExpenseSerializer(metaclass=ModelDefaultSerializerMetaclass):
         return f'{resource.first_name} {resource.last_name}'
 
 
+REIMBURSEMENT_PERMISSIONS = ('core.view_any_expense', 'core.manage_any_expense')
+
+
 class ExpenseCreateSerializer(serializers.ModelSerializer):
+    # write-only: the create/update response keeps its fields; only these permissions may set it
+    amount_reimbursement = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True, write_only=True
+    )
+
+    def validate_amount_reimbursement(self, value: typing.Any) -> typing.Any:
+        request = self.context.get('request')
+        if request is not None and not any(request.user.has_perm(perm) for perm in REIMBURSEMENT_PERMISSIONS):
+            raise serializers.ValidationError(_('You are not allowed to set the reimbursement amount'))
+        return value
+
     def validate(self, attrs: dict[str, typing.Any]) -> dict[str, typing.Any]:
         # only expense managers can add (or move) expenses to missions of other resources
         request = self.context.get('request')
@@ -92,6 +106,7 @@ class ExpenseCreateSerializer(serializers.ModelSerializer):
             'document_type',
             'payment_type',
             'image',
+            'amount_reimbursement',
         )
 
 
