@@ -374,3 +374,61 @@ def test_report_query_count_does_not_grow_with_resources(admin_user):
         add_resource()
 
     assert _count_report_queries(admin_user) == baseline
+
+
+def _closed_submission(resource, period, day_entries):
+    days = sorted(entry['day'] for entry in day_entries)
+    return TimesheetSubmissionFactory.build(
+        resource=resource,
+        period=period,
+        closed=True,
+        timesheet={
+            'days': days,
+            'schedule': dict.fromkeys(days, 8),
+            'day_entries': day_entries,
+            'task_entries': [],
+        },
+    )
+
+
+@pytest.mark.django_db
+def test_report_query_count_does_not_grow_with_closed_submissions(admin_user):
+    def add_resource_with_submission():
+        contract = ContractFactory(period=(_dt('2020-01-01'), None))
+        entry = {'id': 1000 + contract.pk, 'day': '2025-06-02', 'contract': contract.pk, 'due_hours': '8.00'}
+        TimesheetSubmission.objects.bulk_create([_closed_submission(contract.resource, PERIOD, [entry])])
+
+    add_resource_with_submission()
+    _count_report_queries(admin_user)  # warm up one-off lookups (config, calendars)
+    baseline = _count_report_queries(admin_user)
+    for _i in range(3):
+        add_resource_with_submission()
+
+    assert _count_report_queries(admin_user) == baseline
+
+
+@pytest.mark.django_db
+def test_report_reads_submissions_referencing_contracts_outside_the_month(admin_user):
+    may_contract = ContractFactory(period=(_dt('2025-01-01'), _dt('2025-06-01')))
+    resource = may_contract.resource
+    june_contract = ContractFactory(resource=resource, period=(_dt('2025-06-01'), None))
+    submission = _closed_submission(
+        resource,
+        (_dt('2025-05-15'), _dt('2025-06-16')),
+        [
+            {'id': 1, 'day': '2025-05-20', 'contract': may_contract.pk, 'due_hours': '8.00'},
+            {
+                'id': 2,
+                'day': '2025-06-03',
+                'contract': june_contract.pk,
+                'due_hours': '8.00',
+                'asked_holiday': True,
+            },
+        ],
+    )
+    TimesheetSubmission.objects.bulk_create([submission])
+
+    report = TaskReport(PERIOD, admin_user)
+    _resource_data, sheet = _sheet(report, resource)
+
+    assert _cell(_row(sheet, _('Absences')), _dt('2025-06-03')) == 'F'

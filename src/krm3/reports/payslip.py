@@ -504,11 +504,7 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iter
         return json.loads(config.DEFAULT_RESOURCE_SCHEDULE)
 
     @override
-    def _collect(
-        self,
-        user: User,
-        contract_types: Iterable[str] = (Contract.ContractType.EMPLOYEE,),
-    ) -> PayslipRawData:
+    def _collect(self, user: User, contract_types: Iterable[str]) -> PayslipRawData:
         last_day = self.period_end - dt.timedelta(days=1)
         period = KTDateRange.from_start_end(self.period_start, last_day)
         resources = resources_in_period(

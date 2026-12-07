@@ -6,11 +6,11 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack, override
 
 import tablib
 from constance import config
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch, QuerySet, prefetch_related_objects
 from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
 
@@ -114,6 +114,14 @@ class TaskReportResourceData:
 type TaskReportRawData = list[TaskReportResourceData]
 
 
+class TaskReportFilters(TypedDict, total=False):
+    """Optional filters of the task report; they apply only to users who can see every resource."""
+
+    project: int | None
+    resource: int | None
+    task_title: str | None
+
+
 class TaskReportDatabook(tablib.Databook):
     """One dataset per resource, with one row per task plus the summary rows."""
 
@@ -199,9 +207,12 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
     """
 
     @override
-    def __init__(self, period: Period, user: User, *, tasks_only: bool = False, **filters: Any) -> None:
+    def __init__(
+        self, period: Period, user: User, *, tasks_only: bool = False, **filters: Unpack[TaskReportFilters]
+    ) -> None:
         self.tasks_only = tasks_only
-        super().__init__(period, user, **filters)
+        # positionally: the generic's parameter list gives `_collect`'s arguments no names
+        super().__init__(period, user, filters.get('project'), filters.get('resource'), filters.get('task_title'))
 
     @cached_property
     def default_schedule(self) -> dict[str, Any]:
@@ -212,27 +223,26 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
     def _collect(
         self,
         user: User,
-        project: int | None = None,
-        resource: int | None = None,
-        task_title: str | None = None,
+        project: int | None,
+        resource: int | None,
+        task_title: str | None,
     ) -> TaskReportRawData:
         last_day = self.period_end - dt.timedelta(days=1)
         period = KTDateRange.from_start_end(self.period_start, last_day)
         can_filter_all = user.has_any_perm('core.manage_any_timesheet', 'core.view_any_timesheet')
 
-        resources = self._get_resources(user, can_filter_all, resource, period)
+        resources = list(self._get_resources(user, can_filter_all, resource, period))
         if not can_filter_all:
             project = task_title = None
 
-        resource_ids = list(resources.values_list('pk', flat=True))
-        tasks_by_resource = self._get_tasks(resource_ids, period, project, task_title)
+        tasks_by_resource = self._get_tasks([db_resource.pk for db_resource in resources], period, project, task_title)
         if project is not None or task_title:
-            resource_ids = [pk for pk in resource_ids if pk in tasks_by_resource]
-            resources = resources.filter(pk__in=resource_ids)
+            resources = [db_resource for db_resource in resources if db_resource.pk in tasks_by_resource]
+        resource_ids = [db_resource.pk for db_resource in resources]
 
+        # `prefetch_related_objects` limits the contracts to `resources` itself
         contracts = (
             Contract.objects.active_between(self.period_start, last_day)
-            .filter(resource_id__in=resource_ids)
             # `Contract.calendar_code` reads the city and country of every contract
             .select_related('base_in__country')
             .order_by('period')
@@ -240,7 +250,8 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
         submissions = TimesheetSubmission.objects.get_closed_in_period(self.period_start, last_day, resources).order_by(
             'period'
         )
-        resources = resources.prefetch_related(
+        prefetch_related_objects(
+            resources,
             Prefetch('contract_set', queryset=contracts),
             Prefetch(
                 'dayentry_set',
@@ -310,7 +321,7 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
         selected_task_ids = {task.id for task in resource_tasks}
         contracts = list(db_resource.contract_set.all())
         entries = {entry.day: entry for entry in db_resource.dayentry_set.all()}
-        snapshots = self._get_snapshots(db_resource)
+        snapshots = self._get_snapshots(db_resource, contracts)
 
         days = []
         for day in self.dates():
@@ -321,10 +332,10 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook, [User, i
             days.append(self._build_day(krm_day, day_task_entries, selected_task_ids))
         return TaskReportResourceData(db_resource, resource_tasks, tuple(days))
 
-    def _get_snapshots(self, resource: Resource) -> dict[dt.date, Krm3Day]:
+    def _get_snapshots(self, resource: Resource, contracts: list[Contract]) -> dict[dt.date, Krm3Day]:
         snapshots: dict[dt.date, Krm3Day] = {}
         for submission in resource.timesheetsubmission_set.all():
-            for snapshot_day in Krm3Day.from_submission(submission):
+            for snapshot_day in Krm3Day.from_submission(submission, contracts=contracts):
                 if self.period_start <= snapshot_day.date < self.period_end:
                     snapshots[snapshot_day.date] = snapshot_day
         return snapshots

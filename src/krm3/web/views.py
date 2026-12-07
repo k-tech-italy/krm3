@@ -33,7 +33,7 @@ from krm3.core.models.documents import ProtectedDocument as Document
 from krm3.reports.availability import AvailabilityReport
 from krm3.reports.payslip import PayslipReport
 from krm3.reports.renderers import PayslipWorkbookRenderer, TaskWorkbookRenderer
-from krm3.reports.task import TaskReport
+from krm3.reports.task import TaskReport, TaskReportFilters
 from krm3.web.document_filter import DocumentFilter
 from krm3.web.report_styles import centered, header_alignment, header_fill, header_font, nwd_fill, thin_border
 
@@ -421,7 +421,7 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
             **self._get_filter_kwargs(),
         )
 
-    def _get_filter_kwargs(self) -> dict[str, Any]:
+    def _get_filter_kwargs(self) -> TaskReportFilters:
         """Return the report filters selected in the request.
 
         The report ignores them for users who cannot see every resource.

@@ -125,17 +125,32 @@ class Krm3Day(KTDay):
         self.data_regular_hours = value_or_none(regular_hours)
 
     @classmethod
-    def from_submission(cls, submission: TimesheetSubmission) -> Iterator:
+    def from_submission(
+        cls, submission: TimesheetSubmission, *, contracts: Iterable[Contract] | None = None
+    ) -> Iterator:
         """Convert the timesheet data from a `TimesheetSubmission`.
 
         :param submission: the `TimesheetSubmission` to convert
+        :param contracts: the resource's contracts ordered by period, when the caller has already loaded them
+            (ideally with `base_in__country`), so they are not queried again. Days not covered by any of them
+            are treated as having no contract; contracts referenced by the submission's day entries but missing
+            from the list are fetched.
         :return: a lazy sequence of `Krm3Day`s covering the submission's time period
         """
         from krm3.core.models import Contract, DayEntry, SpecialLeaveReason, TaskEntry  # noqa: PLC0415
 
+        if contracts is None:
+            contracts = (
+                Contract.objects.filter(resource=submission.resource, period__overlap=submission.period)
+                # `Contract.calendar_code` reads the city and country of every contract
+                .select_related('base_in__country')
+                .order_by('period')
+            )
+        contracts = list(contracts)
+
         timesheet_data = submission.timesheet or {}
         if 'day_entries' not in timesheet_data:
-            yield from cls._from_legacy_submission(submission)
+            yield from cls._from_legacy_submission(submission, contracts)
             return
 
         serialized_day_entries = timesheet_data.get('day_entries', [])
@@ -143,10 +158,14 @@ class Krm3Day(KTDay):
         serialized_days = timesheet_data.get('days', [])
         schedule = timesheet_data.get('schedule', {})
 
-        contracts = list(
-            Contract.objects.filter(resource=submission.resource, period__overlap=submission.period).order_by('period')
-        )
         contracts_by_id = {contract.pk: contract for contract in contracts}
+        # fetch referenced contracts missing from the list (no query when none is missing), only among the
+        # resource's own contracts: a snapshot pointing elsewhere is corrupt and must still fail
+        contracts_by_id |= (
+            Contract.objects.filter(resource=submission.resource)
+            .select_related('base_in__country')
+            .in_bulk({entry_data['contract'] for entry_data in serialized_day_entries} - contracts_by_id.keys())
+        )
         special_leave_reason_ids = {
             entry_data['special_leave_reason']
             for entry_data in serialized_day_entries
@@ -228,18 +247,15 @@ class Krm3Day(KTDay):
             yield day
 
     @classmethod
-    def _from_legacy_submission(cls, submission: TimesheetSubmission) -> Iterator:
+    def _from_legacy_submission(cls, submission: TimesheetSubmission, contracts: list[Contract]) -> Iterator:
         """Convert a submission saved before DayEntry and TaskEntry were introduced."""
-        from krm3.core.models import Contract, SpecialLeaveReason  # noqa: PLC0415
+        from krm3.core.models import SpecialLeaveReason  # noqa: PLC0415
 
         timesheet_data = submission.timesheet or {}
         serialized_days = timesheet_data.get('days', {})
         serialized_entries = timesheet_data.get('time_entries', [])
         schedule = timesheet_data.get('schedule', {})
 
-        contracts = list(
-            Contract.objects.filter(resource=submission.resource, period__overlap=submission.period).order_by('period')
-        )
         special_leave_reason_ids = {
             entry_data['special_leave_reason']
             for entry_data in serialized_entries
