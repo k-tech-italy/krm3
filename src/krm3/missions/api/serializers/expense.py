@@ -18,15 +18,20 @@ def token_validator(value: str) -> None:
 
 
 class ExpenseCategorySerializer(metaclass=ModelDefaultSerializerMetaclass):
+    # the title prefixed by the ancestors' ones ('Parent:Child'); '__str__' does not survive the camelCase renderer
+    full_title = serializers.CharField(source='__str__', read_only=True)
+
     class Meta:
         model = ExpenseCategory
-        fields = ['id', '__str__', 'title', 'active', 'parent']
+        fields = ['id', '__str__', 'title', 'full_title', 'active', 'parent']
 
 
 class PaymentCategorySerializer(metaclass=ModelDefaultSerializerMetaclass):
+    full_title = serializers.CharField(source='__str__', read_only=True)
+
     class Meta:
         model = PaymentCategory
-        fields = ['id', '__str__', 'title', 'active', 'parent']
+        fields = ['id', '__str__', 'title', 'full_title', 'active', 'parent']
 
 
 class DocumentTypeSerializer(metaclass=ModelDefaultSerializerMetaclass):
