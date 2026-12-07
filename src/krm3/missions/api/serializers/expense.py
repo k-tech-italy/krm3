@@ -1,7 +1,12 @@
+import base64
+import binascii
+import mimetypes
+import re
 import typing
 
 from cryptography.fernet import InvalidToken
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
@@ -60,8 +65,43 @@ class ExpenseSerializer(metaclass=ModelDefaultSerializerMetaclass):
 
 REIMBURSEMENT_PERMISSIONS = ('core.view_any_expense', 'core.manage_any_expense')
 
+DATA_URL_RE = re.compile(r'^data:(?P<mime>[\w.+-]+/[\w.+-]+)?(;[^,;]*)*;base64,(?P<data>.*)$', re.DOTALL)
+
+
+class DataURLFileField(PrivateMediaFileField):
+    """File field accepting a base64 data URL (`data:<mime>;base64,...`), as the frontend sends it in JSON.
+
+    Uploaded files are accepted as usual. A string other than a data URL is accepted only when it is the
+    URL of the record's current file, which the frontend sends back unchanged: the file is then left as it is.
+    It is rendered as its authenticated URL (see `PrivateMediaFileField`).
+    """
+
+    default_error_messages: typing.ClassVar[dict[str, str]] = {
+        'invalid_data_url': _('The file must be sent as a base64 data URL.'),
+    }
+
+    def to_internal_value(self, data: typing.Any) -> typing.Any:
+        if not isinstance(data, str):
+            return super().to_internal_value(data)
+        if match := DATA_URL_RE.match(data):
+            try:
+                content = base64.b64decode(match['data'], validate=True)
+            except (binascii.Error, ValueError):
+                self.fail('invalid_data_url')
+            if not content:
+                self.fail('empty')
+            extension = mimetypes.guess_extension(match['mime'] or '') or ''
+            return ContentFile(content, name=f'expense{extension}')
+        instance = getattr(self.parent, 'instance', None)
+        current_url = getattr(instance, self.url_field, None) if instance is not None else None
+        if current_url and data.endswith(current_url):
+            raise serializers.SkipField
+        self.fail('invalid_data_url')  # raises
+        return None
+
 
 class ExpenseCreateSerializer(serializers.ModelSerializer):
+    image = DataURLFileField(url_field='image_url', required=False, allow_null=True)
     # write-only: the create/update response keeps its fields; only these permissions may set it
     amount_reimbursement = serializers.DecimalField(
         max_digits=10, decimal_places=2, required=False, allow_null=True, write_only=True
