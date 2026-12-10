@@ -25,11 +25,10 @@ if SENTRY_DSN:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         integrations=[
-            DjangoIntegration(transaction_style='url'),
+            DjangoIntegration(),
             sentry_logging,
         ],
         release=__version__,
         debug=SENTRY_DEBUG,
-        environment=SENTRY_ENVIRONMENT,
-        send_default_pii=True,
+        environment=SENTRY_ENVIRONMENT
     )
