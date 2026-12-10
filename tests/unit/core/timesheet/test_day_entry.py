@@ -1,16 +1,25 @@
 from contextlib import nullcontext as does_not_raise
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from constance.test import override_config
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from ktcalendars import KTDay
 from ktcalendars.utils import dt
 
-from testutils.factories import ContractFactory, DayEntryFactory, TaskEntryFactory, TaskFactory
+from testutils.factories import (
+    ContractFactory,
+    DayEntryFactory,
+    ExtraHolidayFactory,
+    TaskEntryFactory,
+    TaskFactory,
+)
 
 from krm3.core.models import DayEntry
+from krm3.utils._extra_holidays import extra_holidays
 
 
 @pytest.mark.parametrize(
@@ -462,3 +471,63 @@ def test_allows_the_same_movement_when_the_bound_is_raised():
     )
 
     day_entry.full_clean()
+
+
+@pytest.mark.parametrize(
+    ('day', 'working_schedule', 'is_sick', 'expectation'),
+    (
+        pytest.param('2024-01-02', None, True, does_not_raise(), id='sick-on-scheduled-weekday'),
+        pytest.param('2024-01-06', None, False, does_not_raise(), id='not-sick-on-weekend'),
+        pytest.param('2024-01-06', None, True, pytest.raises(ValidationError), id='sick-on-saturday'),
+        pytest.param('2024-01-07', None, True, pytest.raises(ValidationError), id='sick-on-sunday'),
+        pytest.param('2024-01-01', None, True, pytest.raises(ValidationError), id='sick-on-public-holiday'),
+        pytest.param(
+            '2024-01-02',
+            {'mon': 8, 'tue': 0, 'wed': 8, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0},
+            True,
+            pytest.raises(ValidationError),
+            id='sick-on-weekday-without-scheduled-hours',
+        ),
+    ),
+)
+def test_sick_day_requires_scheduled_hours(day, working_schedule, is_sick, expectation):
+    contract = ContractFactory(period=(dt('2024-01-01'), None), working_schedule=working_schedule or {})
+    # the stored due_hours deliberately disagree with the contract: the rule must read the contract
+    day_entry = DayEntryFactory.build(
+        resource=contract.resource,
+        contract=contract,
+        day=dt(day),
+        due_hours=Decimal('8.00'),
+        is_sick=is_sick,
+    )
+
+    with expectation as exc_info:
+        day_entry.full_clean()
+
+    if exc_info is not None:
+        assert 'Sick leave can only be recorded on a day with scheduled hours.' in exc_info.value.messages
+
+
+@pytest.fixture
+def clear_extra_holidays():
+    # the extra holidays cache survives the test transaction rollback
+    extra_holidays.clear()
+    yield
+    extra_holidays.clear()
+
+
+def test_sick_day_on_extra_holiday_is_rejected(clear_extra_holidays):
+    day = dt('2031-03-05')
+    contract = ContractFactory(period=(dt('2031-03-01'), None))
+    ExtraHolidayFactory(period=(day, day + timedelta(days=1)), country_codes=[settings.HOLIDAYS_CALENDAR])
+    day_entry = DayEntryFactory.build(resource=contract.resource, contract=contract, day=day, is_sick=True)
+
+    with pytest.raises(ValidationError, match='scheduled hours'):
+        day_entry.full_clean()
+
+
+def test_sick_day_rule_ignores_days_outside_the_contract_period():
+    contract = ContractFactory(period=(dt('2024-01-01'), dt('2024-02-01')))
+    day_entry = DayEntryFactory.build(resource=contract.resource, contract=contract, day=dt('2024-02-03'), is_sick=True)
+
+    day_entry._verify_sick_day_has_scheduled_hours()

@@ -872,6 +872,25 @@ class DayEntry(CleanValidatorsMixin, models.Model):
                 code='holiday_requested_on_public_holiday',
             )
 
+    def _verify_sick_day_has_scheduled_hours(self) -> None:
+        """Reject sick days on days without scheduled hours (non-working weekdays and public holidays).
+
+        The due hours are read from the contract, not from the stored `due_hours`: the admin does not compute
+        that field and API updates do not refresh it.
+        """
+        if not self.is_sick or self.contract_id is None or self.day is None:
+            return
+        try:
+            due_hours = self.contract.get_due_hours(self.day)
+        except ValueError:
+            # day outside the contract period: not this validator's concern
+            return
+        if due_hours <= 0:
+            raise ValidationError(
+                _('Sick leave can only be recorded on a day with scheduled hours.'),
+                code='sick_day_without_scheduled_hours',
+            )
+
 
 class TaskEntry(CleanValidatorsMixin, models.Model):
     """A timesheet task-related entry."""
