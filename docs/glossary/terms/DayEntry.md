@@ -18,6 +18,10 @@ Day-level fields include:
 - `is_holiday`: Whether the day is a holiday according to the contract's calendar.
 - `asked_holiday`: Whether the Resource requested a holiday for the day. Holiday hours are derived from the due hours; there is no `holiday_hours` field.
 - `is_sick` and `protocol_number`: Whether the Resource reported sick and, when applicable, the sick certificate number.
+  A sick day requires scheduled hours: it is rejected on days the <glossary:Contract> schedules no hours, such as
+  weekends, weekdays set to 0 in the working schedule, and public or extra holidays. The rule reads the hours from the
+  Contract, not from the stored `due_hours`. The `clear_zero_hour_sick_days` management command clears sick days
+  recorded before the rule existed on open entries; reports hide sick rows without hours on closed ones.
 - `leave_hours`, `special_leave_hours`, `special_leave_reason`, and `rest_hours`: Day-level leave and rest information.
 - `bank`: Hours deposited to or withdrawn from the <glossary:BankOfHours>; positive values are deposits and negative values are withdrawals.
 - `due_hours` and `overtime_hours`: The scheduled hours and calculated overtime for the day.

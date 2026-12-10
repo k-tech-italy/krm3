@@ -285,8 +285,20 @@ def create_contract_without_scheduled_hours(resource, period):
     )
 
 
+def random_workday(start: date = date(2020, 1, 1), end: date = date(2023, 12, 31)) -> date:
+    """Return a random day in [start, end] that is neither a weekend nor a public holiday in the default calendar.
+
+    Tests that need a weekend or a public holiday must set the day explicitly.
+    """
+    while True:
+        day = start + timedelta(days=factory.random.randgen.randint(0, (end - start).days))
+        ktday = KTDay(day, cal_country_code=settings.HOLIDAYS_CALENDAR)
+        if not ktday.is_weekend and not ktday.is_holiday:
+            return day
+
+
 class DayEntryFactory(DjangoModelFactory):
-    day = Faker('date_between_dates', date_start=date(2020, 1, 1), date_end=date(2023, 12, 31))
+    day = factory.LazyFunction(random_workday)
     resource = SubFactory(ResourceFactory)
     contract = SubFactory(
         ContractFactory,

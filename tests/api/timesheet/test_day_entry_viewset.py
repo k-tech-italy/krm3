@@ -258,34 +258,67 @@ def test_rejects_holiday_request_on_public_holiday(api_client):
     ).exists()
 
 
-def test_accepts_sick_day_without_scheduled_hours(api_client):
-    """Document the current API anomaly: a sick day may have zero due hours.
+_NO_TUESDAY_SCHEDULE = {'mon': 8, 'tue': 0, 'wed': 8, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0}
 
-    The UI disables the Sick control when the selected day has no scheduled hours, but
-    the API and model do not enforce that rule. The resulting entry reaches timesheet
-    snapshots and payslip reports; the XLSX exporter filters its empty Sick row.
-    Tighten this test if the API starts rejecting zero-hour sick days.
-    """
-    entry_date = date(2024, 1, 2)
-    contract = ContractFactory(
-        period=(entry_date, None),
-        working_schedule={'mon': 0, 'tue': 0, 'wed': 0, 'thu': 0, 'fri': 0, 'sat': 0, 'sun': 0},
-    )
+
+@pytest.mark.parametrize(
+    ('entry_date', 'working_schedule'),
+    (
+        pytest.param(date(2024, 1, 6), None, id='saturday'),
+        pytest.param(date(2024, 1, 7), None, id='sunday'),
+        pytest.param(date(2024, 1, 1), None, id='public-holiday'),
+        pytest.param(date(2024, 1, 2), _NO_TUESDAY_SCHEDULE, id='weekday-without-scheduled-hours'),
+    ),
+)
+@pytest.mark.parametrize('use_dates', (pytest.param(False, id='day'), pytest.param(True, id='dates')))
+def test_rejects_sick_day_without_scheduled_hours(entry_date, working_schedule, use_dates, api_client):
+    contract = ContractFactory(period=(date(2024, 1, 1), None), working_schedule=working_schedule or {})
+    workday = date(2024, 1, 3)
+    if use_dates:
+        # a valid day in the same request must not be saved either
+        day_data = {'dates': [workday.isoformat(), entry_date.isoformat()]}
+    else:
+        day_data = {'day': entry_date.isoformat()}
 
     response = api_client(user=contract.resource.user).post(
         _url(),
-        data={
-            'day': entry_date.isoformat(),
-            'resource': contract.resource_id,
-            'is_sick': True,
-        },
+        data={'resource': contract.resource_id, 'is_sick': True, 'protocol_number': '123', **day_data},
+        format='json',
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert 'Sick leave can only be recorded on a day with scheduled hours.' in str(response.data)
+    assert not DayEntry.objects.filter(resource=contract.resource).exists()
+
+
+def test_rejects_marking_an_existing_weekend_entry_as_sick(api_client):
+    saturday = date(2024, 1, 6)
+    contract = ContractFactory(period=(date(2024, 1, 1), None))
+    existing = DayEntryFactory(resource=contract.resource, contract=contract, day=saturday, comment='on call')
+
+    response = api_client(user=contract.resource.user).post(
+        _url(),
+        data={'resource': contract.resource_id, 'dates': [saturday.isoformat()], 'is_sick': True},
+        format='json',
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    existing.refresh_from_db()
+    assert existing.is_sick is False
+
+
+def test_accepts_sick_day_with_scheduled_hours(api_client):
+    entry_date = date(2024, 1, 2)
+    contract = ContractFactory(period=(date(2024, 1, 1), None))
+
+    response = api_client(user=contract.resource.user).post(
+        _url(),
+        data={'day': entry_date.isoformat(), 'resource': contract.resource_id, 'is_sick': True},
         format='json',
     )
 
     assert response.status_code == status.HTTP_201_CREATED
-    day_entry = DayEntry.objects.get(resource=contract.resource, day=entry_date)
-    assert day_entry.is_sick is True
-    assert day_entry.due_hours == Decimal('0.00')
+    assert DayEntry.objects.get(resource=contract.resource, day=entry_date).is_sick is True
 
 
 @pytest.mark.parametrize(
