@@ -35,6 +35,11 @@ DEFAULTS = dict(  # noqa: C408
     PRIVATE_MEDIA_ROOT=(str, str(Path(__file__).parent.parent.parent.parent / '~private')),
     PRIVATE_MEDIA_URL=(str, '/protected-media/'),
     STATIC_ROOT=(str, str(Path(__file__).parent.parent.parent.parent / '~static')),
+    DATA_UPLOAD_MAX_MEMORY_SIZE=(
+        int,
+        20 * 1024 * 1024,
+        'Max size in bytes of a request body; expense attachments are sent base64-encoded in JSON',
+    ),
     ADMINS=(parse_emails, ''),
     TEST_USERS=(parse_emails, ''),
     # # Security

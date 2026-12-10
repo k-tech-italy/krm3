@@ -18,9 +18,12 @@ class MissionSerializer(metaclass=ModelDefaultSerializerMetaclass):
 
 
 class MissionPaymentCategorySerializer(serializers.ModelSerializer):
+    # the title prefixed by the ancestors' ones ('Parent:Child')
+    full_title = serializers.CharField(source='__str__', read_only=True)
+
     class Meta:
         model = PaymentCategory
-        fields = ['id', 'title', '__str__', 'active', 'parent']
+        fields = ['id', 'title', '__str__', 'full_title', 'active', 'parent']
 
 
 class MissionDocumentTypeSerializer(serializers.ModelSerializer):
@@ -30,9 +33,12 @@ class MissionDocumentTypeSerializer(serializers.ModelSerializer):
 
 
 class MissionExpenseCategorySerializer(serializers.ModelSerializer):
+    # the title prefixed by the ancestors' ones ('Parent:Child')
+    full_title = serializers.CharField(source='__str__', read_only=True)
+
     class Meta:
         model = ExpenseCategory
-        fields = ['id', 'title', '__str__', 'active', 'parent']
+        fields = ['id', 'title', '__str__', 'full_title', 'active', 'parent']
 
 
 class MissionExpenseSerializer(serializers.ModelSerializer):
