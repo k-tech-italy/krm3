@@ -18,7 +18,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Min
-from django.http import HttpRequest, HttpResponse, HttpResponseBase
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -34,6 +34,7 @@ from krm3.reports.availability import AvailabilityReport
 from krm3.reports.payslip import PayslipReport
 from krm3.reports.renderers import PayslipWorkbookRenderer
 from krm3.timesheet.report.task import TimesheetTaskReportOnline
+from krm3.web.converters import parse_month
 from krm3.web.document_filter import DocumentFilter
 from krm3.web.report_styles import centered, header_alignment, header_fill, header_font, nwd_fill, thin_border
 
@@ -49,7 +50,56 @@ logger = logging.getLogger(__name__)
 User = get_user_model()
 
 
+MONTH_NAMES = {
+    1: _('January'),
+    2: _('February'),
+    3: _('March'),
+    4: _('April'),
+    5: _('May'),
+    6: _('June'),
+    7: _('July'),
+    8: _('August'),
+    9: _('September'),
+    10: _('October'),
+    11: _('November'),
+    12: _('December'),
+}
+
+
+def _parse_id(value: str | None) -> int | None:
+    """Return the positive integer id in a query parameter, or None if it is missing or invalid."""
+    try:
+        parsed = int(value or '')
+    except ValueError:
+        return None
+    return parsed if parsed > 0 else None
+
+
 class ReportMixin:
+    month: str | None = None
+
+    def _get_base_context(self) -> dict:
+        """Return the period of the report: the month in the URL, or the current month."""
+        if self.month is None:
+            start_of_month = datetime.date.today().replace(day=1)
+        else:
+            try:
+                start_of_month = parse_month(self.month)
+            except ValueError:
+                raise Http404(_('Invalid month')) from None
+
+        prev_month = start_of_month - relativedelta(months=1)
+        next_month = start_of_month + relativedelta(months=1)
+
+        return {
+            'start': start_of_month,
+            'end': start_of_month + relativedelta(months=1, days=-1),
+            'current_month': start_of_month.strftime('%Y%m'),
+            'prev_month': prev_month.strftime('%Y%m'),
+            'next_month': next_month.strftime('%Y%m'),
+            'title': MONTH_NAMES[start_of_month.month] + f'{start_of_month.strftime(" %Y")}',
+        }
+
     def get_context_data(self, **kwargs) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         context['nav_bar_items'] = {
@@ -165,52 +215,21 @@ class AvailabilityReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         self.month = month
         return super().get(request, *args, **kwargs)
 
-    def _get_base_context(self) -> dict:
-        if self.month is None:
-            start_of_month = datetime.date.today().replace(day=1)
-        else:
-            start_of_month = datetime.datetime.strptime(self.month, '%Y%m').date()
-
-        prev_month = start_of_month - relativedelta(months=1)
-        next_month = start_of_month + relativedelta(months=1)
-
-        return {
-            'start': start_of_month,
-            'end': start_of_month + relativedelta(months=1, days=-1),
-            'current_month': start_of_month.strftime('%Y%m'),
-            'prev_month': prev_month.strftime('%Y%m'),
-            'next_month': next_month.strftime('%Y%m'),
-            'title': {
-                'January': _('January'),
-                'February': _('February'),
-                'March': _('March'),
-                'April': _('April'),
-                'May': _('May'),
-                'June': _('June'),
-                'July': _('July'),
-                'August': _('August'),
-                'September': _('September'),
-                'October': _('October'),
-                'November': _('November'),
-                'December': _('December'),
-            }.get(start_of_month.strftime('%B'), '')
-            + f'{start_of_month.strftime(" %Y")}',
-        }
-
     def get_context_data(self, **kwargs) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         ctx = self._get_base_context()
         context.update(ctx)
 
-        selected_project = self.request.GET.get('project', '')
-        project_param = selected_project or None
+        # an invalid or unknown project is ignored, as if no project were selected
+        project_id = _parse_id(self.request.GET.get('project'))
+        project = Project.objects.filter(pk=project_id).first() if project_id else None
 
         projects = {'': _('All projects')} | dict(Project.objects.values_list('id', 'name'))
         context['projects'] = projects
-        context['selected_project'] = selected_project
+        context['selected_project'] = str(project.pk) if project else ''
         context['report'] = AvailabilityReport(
             (ctx['start'], ctx['start'] + relativedelta(months=1)),
-            project_param,
+            project,
         )
 
         return context
@@ -331,38 +350,6 @@ class ReportView(LoginRequiredMixin, ReportMixin, TemplateView):
             return response
         return super().get(request, *args, **kwargs)
 
-    def _get_base_context(self) -> dict:
-        if self.month is None:
-            start_of_month = datetime.date.today().replace(day=1)
-        else:
-            start_of_month = datetime.datetime.strptime(self.month, '%Y%m').date()
-
-        prev_month = start_of_month - relativedelta(months=1)
-        next_month = start_of_month + relativedelta(months=1)
-
-        return {
-            'start': start_of_month,
-            'end': start_of_month + relativedelta(months=1, days=-1),
-            'current_month': start_of_month.strftime('%Y%m'),
-            'prev_month': prev_month.strftime('%Y%m'),
-            'next_month': next_month.strftime('%Y%m'),
-            'title': {
-                'January': _('January'),
-                'February': _('February'),
-                'March': _('March'),
-                'April': _('April'),
-                'May': _('May'),
-                'June': _('June'),
-                'July': _('July'),
-                'August': _('August'),
-                'September': _('September'),
-                'October': _('October'),
-                'November': _('November'),
-                'December': _('December'),
-            }.get(start_of_month.strftime('%B'), '')
-            + f'{start_of_month.strftime(" %Y")}',
-        }
-
     def _get_filter_kwargs(self) -> dict[str, list[str]]:
         """Return the report filters selected in the request, only for users allowed to see every resource."""
         if not self.request.user.has_any_perm('core.manage_any_timesheet', 'core.view_any_timesheet'):
@@ -417,59 +404,27 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
     def _get_filter_kwargs(self) -> dict[str, Any]:
         """Return the report filters selected in the request.
 
-        The report ignores them for users who cannot see every resource.
+        The report ignores them for users who cannot see every resource. Invalid ids are ignored too.
         """
-        selected_project = self.request.GET.get('project')
-        selected_resource = self.request.GET.get('resource')
         return {
-            'project': int(selected_project) if selected_project else None,
-            'resource': int(selected_resource) if selected_resource else None,
+            'project': _parse_id(self.request.GET.get('project')),
+            'resource': _parse_id(self.request.GET.get('resource')),
             'task_title': self.request.GET.get('task') or None,
         }
 
     def _tasks_only(self) -> bool:
         return self.request.GET.get('tasks_only') == '1'
 
-    def _get_base_context(self) -> dict:
-        if self.month is None:
-            start_of_month = datetime.date.today().replace(day=1)
-        else:
-            start_of_month = datetime.datetime.strptime(self.month, '%Y%m').date()
-
-        prev_month = start_of_month - relativedelta(months=1)
-        next_month = start_of_month + relativedelta(months=1)
-
-        return {
-            'start': start_of_month,
-            'end': start_of_month + relativedelta(months=1, days=-1),
-            'current_month': start_of_month.strftime('%Y%m'),
-            'prev_month': prev_month.strftime('%Y%m'),
-            'next_month': next_month.strftime('%Y%m'),
-            'title': {
-                'January': _('January'),
-                'February': _('February'),
-                'March': _('March'),
-                'April': _('April'),
-                'May': _('May'),
-                'June': _('June'),
-                'July': _('July'),
-                'August': _('August'),
-                'September': _('September'),
-                'October': _('October'),
-                'November': _('November'),
-                'December': _('December'),
-            }.get(start_of_month.strftime('%B'), '')
-            + f'{start_of_month.strftime(" %Y")}',
-        }
-
     def get_context_data(self, **kwargs) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         ctx = self._get_base_context()
         context.update(ctx)
         tasks_only = self._tasks_only()
-        selected_project = self.request.GET.get('project')
-        selected_resource = self.request.GET.get('resource')
-        selected_task = self.request.GET.get('task')
+        filter_kwargs = self._get_filter_kwargs()
+        # the selection shown and passed on to other months and the export is the one applied to the report
+        selected_project = str(filter_kwargs['project']) if filter_kwargs['project'] else None
+        selected_resource = str(filter_kwargs['resource']) if filter_kwargs['resource'] else None
+        selected_task = filter_kwargs['task_title']
 
         can_filter_all = self.request.user.has_any_perm('core.manage_any_timesheet', 'core.view_any_timesheet')
         context['can_filter_all'] = can_filter_all
@@ -494,7 +449,7 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         context['selected_task'] = selected_task
 
         report_blocks = TimesheetTaskReportOnline(
-            ctx['start'], ctx['end'], cast('UserType', self.request.user), **self._get_filter_kwargs()
+            ctx['start'], ctx['end'], cast('UserType', self.request.user), **filter_kwargs
         )
         context['report_blocks'] = report_blocks.report_html(tasks_only=tasks_only)
         context['tasks_only'] = tasks_only
