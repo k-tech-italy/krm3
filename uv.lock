@@ -1518,6 +1518,7 @@ dependencies = [
     { name = "social-auth-app-django" },
     { name = "tablib", extra = ["ods", "xlsx", "yaml"] },
     { name = "tabulate" },
+    { name = "typing-extensions" },
     { name = "urllib3" },
     { name = "vobject" },
 ]
@@ -1631,6 +1632,7 @@ requires-dist = [
     { name = "social-auth-app-django", specifier = ">=5.4.3" },
     { name = "tablib", extras = ["html", "ods", "xlsx", "yaml"], specifier = "==3.8.0" },
     { name = "tabulate", specifier = ">=0.9.0" },
+    { name = "typing-extensions", specifier = ">=4.16.0" },
     { name = "urllib3", specifier = ">=2.6.3" },
     { name = "vobject", specifier = ">=0.9.9" },
 ]

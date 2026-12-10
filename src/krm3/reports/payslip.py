@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import cached_property
@@ -15,12 +14,14 @@ from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
 
 from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TimesheetSubmission, User
-from krm3.reports.generator import ReportGenerator
+from krm3.reports.generator import Period, ReportGenerator
 from krm3.timesheet.report.queries import resources_in_period
 from krm3.timesheet.utils import calculate_regular_hours
 from krm3.utils import i18n
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
     from krm3.core.models import TaskEntry
 
     class PreparedResource(Resource):
@@ -486,18 +487,26 @@ class PayslipDatabook(tablib.Databook):
         return list(zip(self._raw_data, self.export_sheets, self.export_days, strict=True))
 
 
-class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook, [User, Iterable[str]]]):
+class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
+    @override
+    def __init__(
+        self,
+        period: Period,
+        user: User,
+        contract_types: Iterable[str] = (Contract.ContractType.EMPLOYEE,),
+    ) -> None:
+        self.user = user
+        self.contract_types = contract_types
+        super().__init__(period)
+
     @cached_property
     def default_schedule(self) -> dict[str, Any]:
         """Parse the configured default schedule once, and only if a contract needs it."""
         return json.loads(config.DEFAULT_RESOURCE_SCHEDULE)
 
     @override
-    def _collect(
-        self,
-        user: User,
-        contract_types: Iterable[str] = (Contract.ContractType.EMPLOYEE,),
-    ) -> PayslipRawData:
+    def _collect(self) -> PayslipRawData:
+        user, contract_types = self.user, self.contract_types
         last_day = self.period_end - dt.timedelta(days=1)
         period = KTDateRange.from_start_end(self.period_start, last_day)
         resources = resources_in_period(

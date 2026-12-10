@@ -4,6 +4,7 @@ import datetime
 import json
 import logging
 import typing
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast, override
 
@@ -32,8 +33,8 @@ from krm3.core.models import Contract, Project, Resource, SavedFilter, Task, Use
 from krm3.core.models.documents import ProtectedDocument as Document
 from krm3.reports.availability import AvailabilityReport
 from krm3.reports.payslip import PayslipReport
-from krm3.reports.renderers import PayslipWorkbookRenderer
-from krm3.timesheet.report.task import TimesheetTaskReportOnline
+from krm3.reports.renderers import PayslipWorkbookRenderer, TaskWorkbookRenderer
+from krm3.reports.task import TaskReport, TaskReportFilters
 from krm3.web.document_filter import DocumentFilter
 from krm3.web.report_styles import centered, header_alignment, header_fill, header_font, nwd_fill, thin_border
 
@@ -391,6 +392,15 @@ class ReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         return ctx
 
 
+def _filter_choices(choices: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """Return the options of a filter dropdown, preceded by an "All (count)" option.
+
+    The count comes from the options themselves, so the dropdown costs a single query.
+    """
+    options = dict(choices)
+    return {'': f'{_("All")} ({len(options)})'} | options
+
+
 class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
     login_url = '/admin/login/'
     template_name = 'task_report.html'
@@ -408,13 +418,20 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         ctx = self._get_base_context()
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename="task_report_{ctx["current_month"]}.xlsx"'
-        report = TimesheetTaskReportOnline(
-            ctx['start'], ctx['end'], cast('UserType', self.request.user), **self._get_filter_kwargs()
-        )
-        report.write_excel(response, str(ctx['title']), tasks_only=self._tasks_only())
+        workbook = self._get_report(ctx).render(TaskWorkbookRenderer(title=str(ctx['title'])))
+        workbook.save(response)
         return response
 
-    def _get_filter_kwargs(self) -> dict[str, Any]:
+    def _get_report(self, ctx: dict[str, Any]) -> TaskReport:
+        """Build the report for the month in `ctx` with the filters selected in the request."""
+        return TaskReport(
+            (ctx['start'], ctx['end'] + datetime.timedelta(days=1)),
+            cast('UserType', self.request.user),
+            tasks_only=self._tasks_only(),
+            **self._get_filter_kwargs(),
+        )
+
+    def _get_filter_kwargs(self) -> TaskReportFilters:
         """Return the report filters selected in the request.
 
         The report ignores them for users who cannot see every resource.
@@ -475,28 +492,16 @@ class TaskReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         context['can_filter_all'] = can_filter_all
 
         if can_filter_all:
-            projects_qs = Project.objects.all()
-            resources_qs = Resource.objects.all()
-            tasks_qs = Task.objects.all()
-
-            context['projects'] = {'': f'{_("All")} ({projects_qs.count()})'} | {
-                str(p.id): str(p) for p in projects_qs.order_by('name')
-            }
-            context['resources'] = {'': f'{_("All")} ({resources_qs.count()})'} | {
-                str(r.id): str(r) for r in resources_qs.order_by('last_name')
-            }
-
-            task_titles = tasks_qs.order_by('title').values_list('title', flat=True).distinct()
-            context['tasks'] = {'': f'{_("All")} ({task_titles.count()})'} | {title: title for title in task_titles}
+            context['projects'] = _filter_choices((str(p.pk), str(p)) for p in Project.objects.order_by('name'))
+            context['resources'] = _filter_choices((str(r.pk), str(r)) for r in Resource.objects.order_by('last_name'))
+            task_titles = Task.objects.order_by('title').values_list('title', flat=True).distinct()
+            context['tasks'] = _filter_choices((title, title) for title in task_titles)
 
         context['selected_project'] = selected_project
         context['selected_resource'] = selected_resource
         context['selected_task'] = selected_task
 
-        report_blocks = TimesheetTaskReportOnline(
-            ctx['start'], ctx['end'], cast('UserType', self.request.user), **self._get_filter_kwargs()
-        )
-        context['report_blocks'] = report_blocks.report_html(tasks_only=tasks_only)
+        context['report_data'] = self._get_report(ctx).processed_data
         context['tasks_only'] = tasks_only
         # the export link repeats the filters applied to the page
         export_filters = {'project': selected_project, 'resource': selected_resource, 'task': selected_task}

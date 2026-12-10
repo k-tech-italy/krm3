@@ -4,6 +4,7 @@ from typing import Protocol, override
 
 import openpyxl
 from django.utils.translation import gettext as _
+from typing_extensions import deprecated
 
 from krm3.core.models import Contract, Resource, User
 from krm3.timesheet.report.base import TimesheetReport
@@ -40,6 +41,7 @@ class StreamWriter(Protocol):
     def write(self, data) -> None: ...  # noqa: ANN001
 
 
+@deprecated('Use `krm3.reports.payslip.PayslipReport` with its workbook renderer instead.')
 class TimesheetReportExport(TimesheetReport):
     need = {'extra_holidays'}
 
