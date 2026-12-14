@@ -854,9 +854,16 @@ class DayEntry(CleanValidatorsMixin, models.Model):
             )
 
     def _verify_no_overtime_during_partial_absence(self) -> None:
-        """Leave, special leave and rest cover part of the due hours: task hours cannot exceed the rest of them."""
+        """Leave, special leave and rest cover part of the due hours: with task hours they cannot exceed them."""
         has_partial_absence = self.is_leave or self.is_special_leave or self.is_rest
-        if has_partial_absence and self.worked_hours > 0 and self.effective_hours > self.due_hours:
+        if not has_partial_absence:
+            return
+        if not self.is_workday:
+            raise ValidationError(
+                _('Leave, special leave or rest hours cannot be recorded on a non-working day.'),
+                code='partial_absence_on_non_workday',
+            )
+        if self.effective_hours > self.due_hours:
             raise ValidationError(
                 _(
                     'Total hours ({hours}) cannot exceed the due hours ({due_hours}) '
@@ -870,6 +877,11 @@ class DayEntry(CleanValidatorsMixin, models.Model):
             raise ValidationError(
                 _('Cannot request holiday on a public holiday.'),
                 code='holiday_requested_on_public_holiday',
+            )
+        if not self.is_workday and self.asked_holiday:
+            raise ValidationError(
+                _('Cannot request holiday on a non-working day.'),
+                code='holiday_requested_on_non_workday',
             )
 
 

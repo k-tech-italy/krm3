@@ -10,7 +10,9 @@ The values appear in the daily entries and in the [Timesheet Report](timesheet_r
 - DayEntry.day must fall inside one Contract.period.
 - TaskEntry.day_entry.day must fall inside the Task.period.
 - Task hours can be recorded on a non-working day by selecting that day individually. When multiple dates are selected, non-working days are skipped.
-- A requested holiday cannot be recorded on a public holiday.
+- A requested holiday, leave, special leave and rest hours cannot be recorded on a non-working day: a public holiday
+  or a day with no _Due Hours_ in the Contract's working schedule. A sick day can be recorded on any day, because
+  sickness covers continuous calendar days.
 - Holiday and Sick day are whole-day and exclusive: no other day or task entries are allowed for the day, including bank hours movements.
 - Task hours can exceed the _Due Hours_: the hours above them are _Overtime_ (see below), except those deposited to the Bank of Hours.
 - When leave, special leave or rest hours are logged for the day, _Worked Hours_ plus those hours cannot exceed the _Due Hours_.
