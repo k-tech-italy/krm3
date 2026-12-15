@@ -127,6 +127,24 @@ def test_report_uses_default_schedule_and_calendar_holidays(admin_user, task_rep
 
 
 @pytest.mark.django_db
+def test_report_keeps_fractional_schedules_exact(admin_user):
+    schedule = {'mon': 7.6, 'tue': 7.6, 'wed': 7.6, 'thu': 7.6, 'fri': 7.6, 'sat': 0, 'sun': 0}
+    contract = ContractFactory(period=(_dt('2020-01-01'), None), working_schedule=schedule)
+    task = TaskFactory(resource=contract.resource, period=PERIOD)
+    day_entry = DayEntryFactory(day=_dt('2025-06-16'), resource=contract.resource, contract=contract)
+    TaskEntryFactory(day_entry=day_entry, day_shift_hours=Decimal('7.6'), task=task)
+    DayEntryFactory(day=_dt('2025-06-17'), resource=contract.resource, contract=contract, is_sick=True)
+
+    resource_data, sheet = _sheet(TaskReport(PERIOD, admin_user), contract.resource)
+
+    assert resource_data.workdays == 20
+    assert resource_data.scheduled_hours == Decimal(152)
+    assert sheet.headers[2] == f'{_("Total HH")} 152'
+    assert str(_row(sheet, task)[1]) == '1'
+    assert str(_row(sheet, _('Absences'))[1]) == '1'
+
+
+@pytest.mark.django_db
 def test_report_task_rows_follow_legacy_order_and_totals(admin_user, task_report_data):
     task_1, task_2, _task_3 = task_report_data['tasks']
     r1, _r2 = task_report_data['resources']

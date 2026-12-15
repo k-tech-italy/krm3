@@ -373,7 +373,7 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         return TaskReportDay(
             date=krm_day.date,
             is_workday=not krm_day.nwd,
-            scheduled_hours=Decimal(self._min_working_hours(krm_day)),
+            scheduled_hours=self._min_working_hours(krm_day),
             task_hours=task_hours,
             night_shift_hours=night_shift_hours,
             on_call_hours=safe_dec(krm_day.data_on_call),
@@ -408,7 +408,7 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         minimum_hours = self._min_working_hours(krm_day)
         krm_day.nwd = krm_day.contract is None or krm_day.holiday or minimum_hours == 0
         if not krm_day.nwd:
-            krm_day.data_due_hours = Decimal(minimum_hours)
+            krm_day.data_due_hours = minimum_hours
         krm_day.apply(day_entry, task_entries)
         return krm_day
 
@@ -434,9 +434,10 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
     def _process(self, raw_data: TaskReportRawData) -> TaskReportDatabook:
         return TaskReportDatabook(raw_data, tasks_only=self.tasks_only)
 
-    def _min_working_hours(self, krm_day: Krm3Day) -> float:
+    def _min_working_hours(self, krm_day: Krm3Day) -> Decimal:
         """Return the scheduled hours for the day, ignoring whether it is a workday."""
         # not `Contract.work_schedule`: it reads the default schedule from constance once per contract
         contract = krm_day.contract
         schedule = contract.working_schedule if contract and contract.working_schedule else self.default_schedule
-        return schedule[krm_day.day_of_week_short.lower()]
+        # schedules are JSON, so hours may be floats: go through `str` to keep e.g. 7.6 exact
+        return Decimal(str(schedule[krm_day.day_of_week_short.lower()]))

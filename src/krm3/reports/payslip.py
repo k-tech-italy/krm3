@@ -79,7 +79,7 @@ def _schedule_value(schedule: Mapping[Any, Any], raw_day: str, day: dt.date) -> 
 def _contract_due_hours(contract: Contract, contract_day: KTDay | None) -> Decimal:
     if contract_day is None or contract_day.is_holiday:
         return Decimal(0)
-    return Decimal(contract.work_schedule[contract_day.day_of_week_short.casefold()])
+    return _decimal(contract.work_schedule[contract_day.day_of_week_short.casefold()])
 
 
 @dataclass(frozen=True)
