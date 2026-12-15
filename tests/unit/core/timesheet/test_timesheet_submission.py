@@ -1,4 +1,5 @@
 import json
+from collections import OrderedDict
 from datetime import date
 from decimal import Decimal
 
@@ -18,6 +19,14 @@ from testutils.factories import (
 )
 
 from krm3.timesheet.rules import Krm3Day, snapshot_special_leave_reason_ids
+from krm3.utils._extra_holidays import extra_holidays
+
+
+@pytest.fixture
+def january_2025_extra_holidays_cached(monkeypatch):
+    """Extra holidays are cached per month, process-wide: don't depend on which tests ran before."""
+    monkeypatch.setattr(extra_holidays, 'cache', OrderedDict({(1, 2025): {}}))
+
 
 def _day_entry(contract, day, hours='8.00'):
     return DayEntryFactory(
@@ -538,6 +547,7 @@ def _current_format_submission(resource, contract_id):
     )
 
 
+@pytest.mark.usefixtures('january_2025_extra_holidays_cached')
 def test_submission_report_reuses_given_contracts(django_assert_num_queries):
     resource = ResourceFactory()
     contract = ContractFactory(resource=resource, period=(date(2025, 1, 1), date(2025, 2, 1)))
@@ -619,6 +629,7 @@ def _special_leave_submission(resource, contract_id, reason_id, *, legacy=False)
     )
 
 
+@pytest.mark.usefixtures('january_2025_extra_holidays_cached')
 @pytest.mark.parametrize('legacy', [pytest.param(False, id='current-format'), pytest.param(True, id='legacy-format')])
 def test_submission_report_reuses_given_special_leave_reasons(django_assert_num_queries, legacy):
     resource = ResourceFactory()
