@@ -14,7 +14,7 @@ type ProcessedReportData = tablib.Databook | tablib.Dataset
 type Renderer[RD: ProcessedReportData, F] = Callable[[RD], F]
 
 
-class ReportGenerator[RawReportData, RD: ProcessedReportData, **P](abc.ABC):
+class ReportGenerator[RawReportData, RD: ProcessedReportData](abc.ABC):
     """ABC for report generation flows.
 
     Report flows are functional-style pipelines in three steps:
@@ -26,14 +26,16 @@ class ReportGenerator[RawReportData, RD: ProcessedReportData, **P](abc.ABC):
         This step is _optional_.
 
     This class wraps the pipeline so that subclasses can set up shared
-    state for all steps.
+    state for all steps. Subclasses taking parameters define their own
+    `__init__`, store the parameters on `self` and then call
+    `super().__init__()`.
 
     :param period: the focus date range for the report (inclusive at
         the start, exclusive at the end).
     :param processed_data: the aggregated report data.
     """
 
-    def __init__(self, period: Period, *args: P.args, **kwargs: P.kwargs) -> None:
+    def __init__(self, period: Period) -> None:
         """Automatically collect and aggregate report data.
 
         This is a good place to pre-fetch additional data as shared
@@ -43,11 +45,11 @@ class ReportGenerator[RawReportData, RD: ProcessedReportData, **P](abc.ABC):
         """
         self.period = period
         self.period_start, self.period_end = period
-        raw_data = self._collect(*args, **kwargs)
+        raw_data = self._collect()
         self.processed_data = self._process(raw_data)
 
     @abc.abstractmethod
-    def _collect(self, *args: P.args, **kwargs: P.kwargs) -> RawReportData:
+    def _collect(self) -> RawReportData:
         """Collect the raw data with which the report should be generated.
 
         :return: the raw data to process.

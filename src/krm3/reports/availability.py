@@ -74,7 +74,7 @@ class AbsenceReportCell:
         return ', '.join(str(absence) for absence in self.absences)
 
 
-class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int | None]]):
+class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset]):
     """The availability report generator.
 
     Shows all resources active in the period in a single table: one row per
@@ -89,10 +89,11 @@ class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int 
         self._workday_cache: WorkdayMapping = {}
         if project is not None and not isinstance(project, Project):
             project = Project.objects.get(pk=project)
-        super().__init__(period, project.pk if project else None)
+        self.project_id = project.pk if project else None
+        super().__init__(period)
 
     @override
-    def _collect(self, project_id: int | None) -> ResourceQuerySet:
+    def _collect(self) -> ResourceQuerySet:
         last_day = self.period_end - dt.timedelta(days=1)
         period = KTDateRange.from_start_end(self.period_start, last_day)
         contracts = (
@@ -102,7 +103,7 @@ class AvailabilityReport(ReportGenerator[ResourceQuerySet, tablib.Dataset, [int 
             start_date=self.period_start,
             end_date=last_day,
             tasks=False,
-            project_id=project_id,
+            project_id=self.project_id,
         ).prefetch_related(Prefetch('contract_set', queryset=contracts))
 
         calendars: dict[str, KTCalendar] = {}

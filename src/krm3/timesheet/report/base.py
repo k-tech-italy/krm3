@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from constance import config
 from django.utils.translation import gettext_lazy as _
+from typing_extensions import deprecated
 
 from krm3.config import settings
 from krm3.core.models import Contract, DayEntry, ExtraHoliday, Resource, TaskEntry, TimesheetSubmission
@@ -39,6 +40,10 @@ def get_i18n_mapping() -> dict:
     }
 
 
+@deprecated(
+    'Use the `krm3.reports` pipeline instead.',
+    category=None,
+)
 class TimesheetReport:
     # TODO: consider changing this into an `enum.Flag`, or use marker mixins/traits
     need: set = set()  # allowed values: 'submissions', 'extra_holidays'

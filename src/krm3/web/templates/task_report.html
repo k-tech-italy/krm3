@@ -74,51 +74,38 @@
         <div class="flex justify-center">
             <a href="{% url 'export_task_report' current_month %}{% if export_query %}?{{ export_query }}{% endif %}" class="button">{% translate "Download report" %}</a>
         </div>
-        {% for report_block in report_blocks %}
+        {% for resource_data, sheet in report_data.resource_sheets %}
             <div class="report-container">
                 <table class="report-table">
                     <thead>
                     <tr class="table-header-row">
                         <td class="row-header">
-                            <strong>{{ report_block.resource.last_name }}</strong> {{ report_block.resource.first_name }}
+                            <strong>{{ resource_data.resource.last_name }}</strong> {{ resource_data.resource.first_name }}
                         </td>
-                        <td class="row-header">{% translate "Days" %} {{ report_block.rows.0.cells.0.render }}</td>
-                        <td>{% translate "Total HH" %} {{ report_block.rows.0.cells.1.render }}</td>
-                        {% for cell in report_block.rows.0.cells|slice:"2:" %}
+                        <td class="row-header">{% translate "Days" %} {{ resource_data.workdays }}</td>
+                        <td>{% translate "Total HH" %} {{ resource_data.scheduled_hours|normal }}</td>
+                        {% for day in resource_data.days %}
                             <td class="pending">
-                                <p>{{ cell.value.day_of_week_short_i18n }}</p>
-                                <p>{{ cell.value.date.day }}</p>
+                                <p>{{ day.day_of_week_short_i18n }}</p>
+                                <p>{{ day.date.day }}</p>
                             </td>
                         {% endfor %}
-
                     </tr>
                     </thead>
                     <tbody>
-                    {% if not report_block.has_tasks %}
-                        <!-- Show message when no tasks are assigned -->
+                    {% if not resource_data.has_tasks %}
                         <tr class="row-data">
-                            <td class="text-left" colspan="{{ report_block.width|default:'30' }}">{% translate "No tasks assigned" %}</td>
+                            <td class="text-left" colspan="{{ resource_data.days|length|add:3 }}">{% translate "No tasks assigned" %}</td>
                         </tr>
                     {% else %}
-                        <!-- Show task rows when tasks exist -->
-                        {% for row in report_block.rows|slice:"1:" %}
+                        {% for row in sheet %}
                             <tr class="row-data">
-                                <td class="row-header">{{ row.cells.0.render }}</td>
-
-                                {% if "Tot per Giorno" in row.cells.0.render %}
-                                    {% for cell in row.cells|slice:"1:" %}
-                                        <td class="cell-data {% if cell.nwd %}non-workday{% endif %}">
-                                            {{ cell.render }}
-                                        </td>
-                                    {% endfor %}
-                                {% else %}
-                                    {% for cell in row.cells|slice:"1:" %}
-                                        <td class="cell-data {% if cell.nwd %}non-workday{% endif %}">
-                                            {{ cell.render }}
-                                        </td>
-                                    {% endfor %}
-                                    <td></td>
-                                {% endif %}
+                                <td class="row-header">{{ row.0 }}</td>
+                                {% for cell in row|slice:"1:" %}
+                                    <td class="cell-data {% if not cell.is_workday %}non-workday{% endif %}">
+                                        {{ cell }}
+                                    </td>
+                                {% endfor %}
                             </tr>
                         {% endfor %}
                     {% endif %}

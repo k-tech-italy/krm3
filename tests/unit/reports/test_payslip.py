@@ -71,6 +71,18 @@ def test_payslip_values_from_contract_uses_schedule():
 
 
 @pytest.mark.django_db
+def test_payslip_values_from_contract_keeps_fractional_schedule_exact():
+    contract = ContractFactory(
+        period=CONTRACT_PERIOD,
+        working_schedule={'mon': 7.6, 'tue': 7.6, 'wed': 7.6, 'thu': 7.6, 'fri': 7.6, 'sat': 0, 'sun': 0},
+    )
+
+    values = PayslipDayData.from_contract(contract, _dt('2025-06-03'))
+
+    assert values.due_hours == Decimal('7.6')
+
+
+@pytest.mark.django_db
 def test_payslip_values_from_contract_zero_due_hours_is_not_workday():
     contract = ContractFactory(
         period=CONTRACT_PERIOD,

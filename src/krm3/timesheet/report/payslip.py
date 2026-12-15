@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db.models import Prefetch
 from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
+from typing_extensions import deprecated
 
 from krm3.core.models import Contract, DayEntry, Resource
 from krm3.utils import i18n
@@ -107,6 +108,10 @@ class TimesheetReportData:
         self.days = list(self.period)
 
 
+@deprecated(
+    'Use `krm3.reports.payslip.PayslipReport` instead.',
+    category=None,
+)
 class TimesheetReport:
     def __init__(
         self,
@@ -175,6 +180,7 @@ class TimesheetReport:
         )
 
 
+@deprecated('Use `krm3.reports.payslip.PayslipReport` instead.')
 class TimesheetReportOnline(TimesheetReport):
     def report_html(self) -> list[ReportBlock]:
         return [self._resource_block(resource_data) for resource_data in self.report_data.resources]

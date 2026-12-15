@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange
 from openpyxl.utils import get_column_letter
+from typing_extensions import deprecated
 
 from krm3.core.models import Resource, Task
 from krm3.timesheet.report.base import TimesheetReport
@@ -39,6 +40,10 @@ task_timeentry_key_mapping = {
 }
 
 
+@deprecated(
+    'Use `krm3.reports.task.TaskReport` instead.',
+    category=None,
+)
 class TimesheetTaskReport(TimesheetReport):
     """Task-focused timesheet report that extends the base TimesheetReport."""
 
@@ -110,6 +115,7 @@ class TimesheetTaskReport(TimesheetReport):
                 setattr(kd, f'task_{task.id}_hours', Decimal(task_hours))
 
 
+@deprecated('Use `krm3.reports.task.TaskReport` instead.')
 class TimesheetTaskReportOnline(TimesheetTaskReport):
     """Online HTML report for task-focused timesheets."""
 
