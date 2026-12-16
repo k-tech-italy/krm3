@@ -94,6 +94,9 @@ base currency (`amount_base`).
 - A mission manager can override the amount by editing `amount_reimbursement` in the Expense
   admin form. This is intended: since the automatic calculation only fills an empty value,
   the override is kept (until *Recalculate reimbursement* is run on the expense).
+- In the frontend expense form and through the expenses API, the amount can be seen and set only by users
+  with `core.view_any_expense` or `core.manage_any_expense`; the API answers 400 when anyone else sends it.
+  An empty value is stored as empty, so it is calculated later as above.
 - Admin actions on expenses not yet reimbursed:
     - *Recalculate reimbursement* recomputes the amount, overwriting the current value;
     - *Reset reimbursement* empties it, so it is recomputed later.

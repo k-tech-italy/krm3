@@ -19,3 +19,6 @@ Examples:
     - Fuel (Carburante)
     - Flights (Voli)
     - Parking (Parcheggio)
+
+A category is shown with its ancestors' titles, separated by `:` (e.g. `Travel:Fuel`); the API
+sends this as `fullTitle`.
