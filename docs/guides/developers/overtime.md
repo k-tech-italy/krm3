@@ -33,5 +33,6 @@ Overtime is calculated from:
 - sick day - whole day - exclusive, no other day or task entries - no bank too
 
 - Task hours can be recorded on a non-working day by selecting that day individually. Bulk entry skips non-working days.
-- A requested holiday cannot be recorded on a public holiday.
+- A requested holiday, leave, special leave and rest cannot be recorded on a non-working day (a public holiday or a
+  day without due hours). A sick day can be recorded on any day.
 - Without a Contract, no time entry can be recorded.

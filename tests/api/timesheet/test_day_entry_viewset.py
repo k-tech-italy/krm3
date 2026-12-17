@@ -399,7 +399,7 @@ def test_bulk_update_replaces_existing_absence(entry_data, field, expected, api_
     ),
 )
 def test_day_entry_absence_updates_related_tasks(entry_data, task_should_exist, api_client):
-    day_entry = DayEntryFactory(due_hours=8)
+    day_entry = DayEntryFactory(day=date(2024, 1, 2), due_hours=8)
     task_entry = TaskEntryFactory(day_entry=day_entry, resource=day_entry.resource, day_shift_hours=4)
 
     response = api_client(user=day_entry.resource.user).post(
@@ -483,6 +483,7 @@ def test_bulk_update_rejects_bank_deposit_during_absence(api_client, absence_fie
 
 def test_bulk_holiday_deletes_tasks_and_refreshes_day_entry(api_client):
     day_entry = DayEntryFactory(
+        day=date(2024, 1, 2),
         due_hours=8,
         day_hours=4,
         night_hours=1,
@@ -950,7 +951,7 @@ def test_bulk_update_bank_recalculates_overtime_and_meal_voucher(
     ),
 )
 def test_limits_partial_absence_to_hours_not_worked(absence, worked_hours, expected_status, api_client):
-    day_entry = DayEntryFactory(due_hours=8, day_hours=worked_hours)
+    day_entry = DayEntryFactory(day=date(2024, 1, 2), due_hours=8, day_hours=worked_hours)
     TaskEntryFactory(resource=day_entry.resource, day_entry=day_entry, day_shift_hours=worked_hours)
 
     response = api_client(user=day_entry.resource.user).post(
@@ -1038,3 +1039,37 @@ def test_rejects_partial_absence_above_due_hours_without_task_hours(entry_data, 
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert not DayEntry.objects.filter(resource=resource).exists()
+
+
+@pytest.mark.parametrize(
+    ('stored_due_hours', 'schedule_hours', 'expected_status'),
+    (
+        pytest.param(0, 8, status.HTTP_200_OK, id='schedule-raised-to-workday'),
+        pytest.param(8, 0, status.HTTP_400_BAD_REQUEST, id='schedule-lowered-to-day-off'),
+    ),
+)
+def test_bulk_update_takes_due_hours_from_current_contract(
+    stored_due_hours, schedule_hours, expected_status, api_client
+):
+    monday = date(2025, 8, 4)
+    contract = ContractFactory(
+        period=(date(2025, 8, 1), None),
+        working_schedule={'mon': schedule_hours, 'tue': 8, 'wed': 8, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0},
+    )
+    existing = DayEntryFactory(
+        resource=contract.resource, contract=contract, day=monday, due_hours=stored_due_hours, comment='old'
+    )
+
+    response = api_client(user=contract.resource.user).post(
+        _url(),
+        data={'dates': [monday.isoformat()], 'resource': contract.resource.pk, 'leave_hours': 4},
+        format='json',
+    )
+
+    assert response.status_code == expected_status
+    existing.refresh_from_db()
+    if expected_status == status.HTTP_200_OK:
+        assert existing.due_hours == schedule_hours
+        assert existing.leave_hours == 4
+    else:
+        assert existing.leave_hours == 0

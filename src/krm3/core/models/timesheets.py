@@ -574,6 +574,17 @@ class DayEntry(CleanValidatorsMixin, models.Model):
         """Return the calendar-aware KTDay given the Resource's contract."""
         return cast('KTDay', self.contract.get_ktday(self.day))
 
+    def apply_contract_day(self) -> None:
+        """Set the due hours and the public holiday flag that the contract assigns to the day.
+
+        Outside the contract period the values are left unchanged: validation reports that case.
+        """
+        ktday = self.contract.get_ktday(self.day, silent=True)
+        if ktday is None:
+            return
+        self.due_hours = self.contract.get_due_hours(ktday)
+        self.is_holiday = ktday.is_holiday
+
     def reset(self, full: bool = False, **kwargs) -> None:
         """
         Reset the day entry to initial values except for Contract, Resource, Comment, and day, that are left unchanged.
