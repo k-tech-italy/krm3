@@ -411,7 +411,6 @@ The initial UX proposal has already been developed through Figma and an interact
 - Finalize the proposed user journeys and interaction patterns.
 - Implement consistent layouts, navigation, tables, filters and forms.
 - Improve accessibility and usability.
-- Introduce reusable components and shared interaction patterns.
 
 #### Functional scope
 
@@ -430,7 +429,7 @@ The final functional scope will be based on validated UX findings and Product Ma
 
 - Localise the approved workflows.
 - Use the shared Axios client for API requests and TanStack Query for server state.
-- Introduce reusable UI components where justified by concrete use cases.
+- Reuse components from the company Design System.
 - Implement the approved workflows and interaction patterns.
 - Preserve existing functionality where no intentional changes have been approved.
 
@@ -449,7 +448,7 @@ Retain the existing localisation libraries where appropriate.
 #### Design System Adoption
 
 - Adopt the company Design System incrementally in the redesigned Missions workflows, identifying any additional component needs.
-- Retain TanStack Table and evaluate TanStack Form where justified by the application requirements and compatibility with the Design System.
+- Retain TanStack Table and adopt the form management approach agreed in Phase 5, where appropriate.
 - Assess the scope of light and dark mode support in Missions based on user and product requirements.
 
 #### Backend dependencies to validate
