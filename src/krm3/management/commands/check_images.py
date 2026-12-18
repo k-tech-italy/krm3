@@ -7,7 +7,7 @@ from collections import defaultdict
 import djclick as click
 
 # === CONFIG ===
-DOCS_ROOT = (Path(__file__).parents[4] / 'docs').resolve()
+DOCS_ROOT = (Path(__file__).parents[4] / 'wiki').resolve()
 IMAGE_EXTENSIONS = {'.png', '.svg', '.gif'}
 MARKUP_EXTENSIONS = {'.md', '.html'}
 
@@ -40,7 +40,7 @@ def find_all_image_references() -> list[tuple[Path, str]]:
 
 def normalize_path(ref: str, base_file: Path) -> Path:
     if ref.startswith('/'):
-        return (DOCS_ROOT / 'docs' / ref.lstrip('/')).resolve()
+        return (DOCS_ROOT / ref.lstrip('/')).resolve()
     return (base_file.parent / ref).resolve()
 
 
