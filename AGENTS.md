@@ -12,7 +12,7 @@ contracts, projects, documents, currencies and contacts.
 - Backend: Django 5.2 + Django REST Framework, Python 3.12, PostgreSQL. Managed with `uv`.
 - Frontend: React + TypeScript + Vite + Tailwind v4, in the **`krm3-fe/` git submodule**
   (separate repo: `k-tech-italy/krm3-fe`). Managed with `yarn`.
-- Docs: MkDocs under `docs/` (glossary, user and developer guides, design decisions).
+- Docs: MkDocs under `wiki/` (glossary, user and developer guides, design decisions).
 
 ## Layout
 
@@ -24,7 +24,7 @@ contracts, projects, documents, currencies and contacts.
 | `src/krm3/config/` | Settings (`settings.py` + `fragments/`), URLs, env handling (`environ.py`, defaults in `__init__.py` `DEFAULTS`) |
 | `src/krm3/core/api/permissions.py` | Shared DRF permissions (`FeatureFlagEnabled`, `IsOwnerOrManager`, ...) |
 | `tests/` | pytest suite: `unit/`, `api/`, `integration/` (Selenium); factories in `tests/_extras/testutils/factories/` |
-| `docs/` | MkDocs site; design decisions in `docs/guides/developers/design/` |
+| `wiki/` | MkDocs site; design decisions in `wiki/guides/developers/design/` |
 | `krm3-fe/` | Frontend submodule |
 
 ## Commands
@@ -55,7 +55,7 @@ npx prettier --check <files>
 
 ## Conventions that matter
 
-Read the design decisions in `docs/guides/developers/design/` (`Global.md`, `BE.md`, `FE.md`)
+Read the design decisions in `wiki/guides/developers/design/` (`Global.md`, `BE.md`, `FE.md`)
 before changing behaviour. The ones most often relevant:
 
 - **API payloads are camelCase** (DDR-G-001): `djangorestframework-camel-case` converts on the
@@ -77,7 +77,7 @@ before changing behaviour. The ones most often relevant:
 
 ### Domain rules to preserve
 
-The glossary (`docs/glossary/terms/`) documents business rules; keep code and glossary in sync
+The glossary (`wiki/glossary/terms/`) documents business rules; keep code and glossary in sync
 when either changes. Examples:
 
 - Missions are created in DRAFT without a number; the number is assigned on submission
@@ -85,7 +85,7 @@ when either changes. Examples:
 - Reimbursements are created **only** by the *Create reimbursement* expense admin action; the
   Reimbursement admin has no add view.
 - `Expense.amount_reimbursement` sign/amount depends on `PaymentCategory.personal_expense` and
-  the receipt image (see `docs/glossary/terms/Expense.md`).
+  the receipt image (see `wiki/glossary/terms/Expense.md`).
 
 ## Tests
 
@@ -104,7 +104,7 @@ when either changes. Examples:
 
 - Glossary terms are linked with `<glossary:Term>` (mkdocs-ezglossary).
 - Prefer ASCII in pages: the `include-markdown` plugin reads included files as ASCII.
-- New design decisions go in `docs/guides/developers/design/` as `DDR-<scope>-NNN` entries.
+- New design decisions go in `wiki/guides/developers/design/` as `DDR-<scope>-NNN` entries.
 - Always run `tox -e docs` after doc changes.
 
 ## Frontend submodule (`krm3-fe/`)

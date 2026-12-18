@@ -43,7 +43,7 @@ Guide
     Overtime                      how overtime is calculated
     Release                       how a version is released and deployed
     Design                        design decisions (DDR) for frontend and backend
-Wiki ............................ diagrams and working notes
+Timesheet ....................... timesheet diagrams
 License ......................... the KRM3 license
 Tags ............................ pages grouped by tag
 ```
@@ -76,19 +76,19 @@ that mention it.
   [design decisions](guides/developers/design/key-design.md) (`DDR-*` entries) that
   changes are expected to follow.
 
-### Examples, Wiki, Tags
+### Examples, Timesheet, Tags
 
 - *Examples* shows the formatting blocks (notes, warnings, tags) available to documentation
   authors.
-- *Wiki* collects diagrams and working material that is not (yet) part of a guide.
+- *Timesheet* collects diagrams about timesheets.
 - *Tags* lists the pages by tag.
 
 ## Contributing to the documentation
 
-The documentation lives in the `docs/` folder of the
+The documentation lives in the `wiki/` folder of the
 [KRM3 repository](https://github.com/k-tech-italy/krm3) and is built with MkDocs: a page's
 source file has the same path as its URL (e.g. `guides/users/availability/` comes from
-`docs/guides/users/availability.md`), and the edit button at the top of each page opens it on
+`wiki/guides/users/availability.md`), and the edit button at the top of each page opens it on
 GitHub. Changes go through a pull request against `develop`.
 When you change it:
 

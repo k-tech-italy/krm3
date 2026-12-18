@@ -57,11 +57,13 @@ lint:
   - *code_settings
 
 docs:
-  - added|modified: './docs/**/*'
-  - modified: '.mkdocs.yml'
-  - modified: './src/birder/config/__init__.py'
-  - modified: './github/workflows/docs.yml'
-  - modified: './github/file-filters.yml'
+  - 'wiki/**'
+  - 'mkdocs.yml'
+  - 'README.md'
+  - 'RELEASE.md'
+  - 'LICENSE.md'
+  - '.github/workflows/docs.yml'
+  - '.github/file-filters.yml'
 
 version:
   - './src/krm3/__init__.py'

@@ -6,7 +6,11 @@ on:
     branches:
       - develop
     paths:
-      - docs/**
+      - wiki/**
+      - mkdocs.yml
+      - README.md
+      - RELEASE.md
+      - LICENSE.md
       - .github/workflows/docs.yml
   schedule:
     - cron: '37 23 * * 2'
