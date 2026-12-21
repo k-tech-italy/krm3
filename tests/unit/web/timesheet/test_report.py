@@ -15,7 +15,7 @@ from testutils.factories import (
     TaskEntryFactory,
 )
 
-from krm3.timesheet.report.payslip_report import report_timeentry_key_mapping
+from krm3.reports.payslip import EXPORT_FIELDS
 from testutils.web import _assert_homepage_content
 
 
@@ -134,10 +134,8 @@ def test_report_creation(admin_client):  # noqa: PLR0915
     assert sheet[f'A{r1_row + 1}'].value == 'Days 20'
     row_labels = [sheet[f'A{r1_row + 2 + i}'].value for i in range(9)]
     row_labels = [label for label in row_labels if label]
-    assert all(
-        value in report_timeentry_key_mapping.values()
-        for value in [label for label in row_labels if label != 'Sick 12321']
-    )
+    export_labels = {str(label) for _key, label in EXPORT_FIELDS}
+    assert all(value in export_labels for value in [label for label in row_labels if label != 'Sick 12321'])
 
     first_resource_row = min(resource_rows.values())
     assert sheet[f'C{first_resource_row + 1}'].value == 'Sun\n1'

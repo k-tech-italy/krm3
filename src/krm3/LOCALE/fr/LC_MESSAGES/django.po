@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-04 22:40+0000\n"
+"POT-Creation-Date: 2026-12-21 14:45+0000\n"
 "PO-Revision-Date: 2025-11-14 15:06+0000\n"
 "Last-Translator: Anonymous <noreply@weblate.org>\n"
 "Language-Team: French <https://wl.singlewave.co.uk/projects/ktcalendars/"
@@ -31,146 +31,159 @@ msgstr "Veuillez corriger les erreurs ci-dessous."
 msgid "Cannot specify both resources and resource_ids"
 msgstr "Impossible d'indiquer à la fois resources et resource_ids"
 
-#: src/krm3/core/models/contracts.py:57
+#: src/krm3/core/models/chat.py:25
+msgid "Record"
+msgstr ""
+
+#: src/krm3/core/models/chat.py:26
+msgid "Direct"
+msgstr ""
+
+#: src/krm3/core/models/contracts.py:58
 msgid "Employee"
 msgstr "Salarié"
 
-#: src/krm3/core/models/contracts.py:58
+#: src/krm3/core/models/contracts.py:59
 msgid "Contractor"
 msgstr "Prestataire"
 
-#: src/krm3/core/models/contracts.py:59
+#: src/krm3/core/models/contracts.py:60
 msgid "Other"
 msgstr "Autre"
 
-#: src/krm3/core/models/contracts.py:64
+#: src/krm3/core/models/contracts.py:65
 msgid "Monday"
 msgstr ""
 
-#: src/krm3/core/models/contracts.py:65
+#: src/krm3/core/models/contracts.py:66
 msgid "Tuesday"
 msgstr ""
 
-#: src/krm3/core/models/contracts.py:66
+#: src/krm3/core/models/contracts.py:67
 msgid "Wednesday"
 msgstr ""
 
-#: src/krm3/core/models/contracts.py:67
+#: src/krm3/core/models/contracts.py:68
 msgid "Thursday"
 msgstr ""
 
-#: src/krm3/core/models/contracts.py:68
+#: src/krm3/core/models/contracts.py:69
 #, fuzzy
 #| msgid "Holiday"
 msgid "Friday"
 msgstr "Congés"
 
-#: src/krm3/core/models/contracts.py:69
+#: src/krm3/core/models/contracts.py:70
 msgid "Saturday"
 msgstr ""
 
-#: src/krm3/core/models/contracts.py:70
+#: src/krm3/core/models/contracts.py:71
 msgid "Sunday"
 msgstr ""
 
-#: src/krm3/core/models/contracts.py:73 src/krm3/core/models/projects.py:75
-#: src/krm3/core/models/projects.py:118 src/krm3/core/models/projects.py:192
-#: src/krm3/core/models/timesheets.py:140
-#: src/krm3/core/models/timesheets.py:988
+#: src/krm3/core/models/contracts.py:75 src/krm3/core/models/projects.py:86
+#: src/krm3/core/models/projects.py:129 src/krm3/core/models/projects.py:203
+#: src/krm3/core/models/timesheets.py:152
+#: src/krm3/core/models/timesheets.py:1067
 msgid "N.B.: End date is the day after the actual end date"
 msgstr "N.B. : la date de fin correspond au lendemain de la date de fin réelle"
 
-#: src/krm3/core/models/contracts.py:90
+#: src/krm3/core/models/contracts.py:92
 msgid ""
 "Day of the week always considered a holiday, even on weekends. Empty for none"
 msgstr ""
 
-#: src/krm3/core/models/contracts.py:92
+#: src/krm3/core/models/contracts.py:94
 msgid "Is overtime tracked"
 msgstr "Suivi des heures supplémentaires"
 
-#: src/krm3/core/models/contracts.py:147
+#: src/krm3/core/models/contracts.py:149
 msgid "Start date is required."
 msgstr "La date de début est obligatoire."
 
-#: src/krm3/core/models/contracts.py:149 src/krm3/core/models/projects.py:44
-#: src/krm3/core/models/timesheets.py:96
-#: src/krm3/core/models/timesheets.py:1013 src/krm3/projects/forms.py:56
+#: src/krm3/core/models/contracts.py:151 src/krm3/core/models/projects.py:45
+#: src/krm3/core/models/timesheets.py:97
+#: src/krm3/core/models/timesheets.py:1092 src/krm3/projects/forms.py:56
 msgid "End date must be at least one day after start date"
 msgstr "La date de fin doit être au moins un jour après la date de début"
 
-#: src/krm3/core/models/contracts.py:229
+#: src/krm3/core/models/contracts.py:231 src/krm3/reports/payslip.py:376
 msgid "Date outside contract period"
 msgstr "Date en dehors de la période du contrat"
 
-#: src/krm3/core/models/missions.py:46
+#: src/krm3/core/models/missions.py:47
 msgid "Draft"
 msgstr "Brouillon"
 
-#: src/krm3/core/models/missions.py:47 src/krm3/core/models/timesheets.py:369
+#: src/krm3/core/models/missions.py:48 src/krm3/core/models/timesheets.py:446
 msgid "Submitted"
 msgstr "Soumis"
 
-#: src/krm3/core/models/missions.py:48
+#: src/krm3/core/models/missions.py:49
 msgid "Cancelled"
 msgstr "Annulé"
 
-#: src/krm3/core/models/missions.py:106
+#: src/krm3/core/models/missions.py:108
 msgid ""
 "If a mission is in DRAFT then number must empty, otherwise it is mandatory"
 msgstr ""
 "Si une mission est en BROUILLON, le numéro doit être vide ; sinon il est "
 "obligatoire"
 
-#: src/krm3/core/models/missions.py:109
+#: src/krm3/core/models/missions.py:111
 msgid "to_date must be > from_date"
 msgstr "to_date doit être > from_date"
 
-#: src/krm3/core/models/missions.py:121
+#: src/krm3/core/models/missions.py:123
 #, python-brace-format
 msgid "Cannot change status {status} to {target}"
 msgstr ""
 
-#: src/krm3/core/models/missions.py:358
+#: src/krm3/core/models/missions.py:368
 msgid "You cannot make expenses for the future"
 msgstr "Vous ne pouvez pas saisir de dépenses futures"
 
-#: src/krm3/core/models/projects.py:40 src/krm3/projects/forms.py:53
+#: src/krm3/core/models/projects.py:41 src/krm3/projects/forms.py:53
 msgid "\"start_date\" is required"
 msgstr "« date de début » est obligatoire"
 
-#: src/krm3/core/models/projects.py:102
+#: src/krm3/core/models/projects.py:113
 msgid "The project period would exclude existing tasks."
 msgstr "La période du projet exclurait des tâches existantes."
 
-#: src/krm3/core/models/projects.py:108
+#: src/krm3/core/models/projects.py:119
 msgid "Open"
 msgstr "Ouvert"
 
-#: src/krm3/core/models/projects.py:109
+#: src/krm3/core/models/projects.py:120
 msgid "Closed"
 msgstr "Fermé"
 
-#: src/krm3/core/models/projects.py:223
+#: src/krm3/core/models/projects.py:234
 msgid "Task period must be contained within the project period."
 msgstr "La période de la tâche doit être comprise dans la période du projet."
 
-#: src/krm3/core/models/projects.py:228
+#: src/krm3/core/models/projects.py:239
 #, python-brace-format
 msgid "Missing contract cover for the range {}"
 msgstr "Aucun contrat ne couvre la période {}"
 
-#: src/krm3/core/models/timesheets.py:239
+#: src/krm3/core/models/timesheets.py:262
+#: src/krm3/core/models/timesheets.py:273
+msgid "The timesheet has incomplete scheduled days."
+msgstr ""
+
+#: src/krm3/core/models/timesheets.py:317
 #, python-brace-format
 msgid "The timesheet for {month} must be submitted first."
 msgstr ""
 
-#: src/krm3/core/models/timesheets.py:278
-#: src/krm3/core/models/timesheets.py:320
-#: src/krm3/core/models/timesheets.py:460
-#: src/krm3/core/models/timesheets.py:723
-#: src/krm3/core/models/timesheets.py:876
-#: src/krm3/core/models/timesheets.py:897
+#: src/krm3/core/models/timesheets.py:355
+#: src/krm3/core/models/timesheets.py:397
+#: src/krm3/core/models/timesheets.py:543
+#: src/krm3/core/models/timesheets.py:804
+#: src/krm3/core/models/timesheets.py:957
+#: src/krm3/core/models/timesheets.py:976
 #, fuzzy
 #| msgid "Closed time entries cannot be deleted. Reopen the timesheet first."
 msgid "A later timesheet is closed. Reopen later timesheets first."
@@ -178,107 +191,101 @@ msgstr ""
 "Les saisies clôturées ne peuvent pas être supprimées. Rouvrez d'abord la "
 "feuille de temps."
 
-#: src/krm3/core/models/timesheets.py:315
-#: src/krm3/core/models/timesheets.py:455
-#: src/krm3/core/models/timesheets.py:871
+#: src/krm3/core/models/timesheets.py:392
+#: src/krm3/core/models/timesheets.py:538
+#: src/krm3/core/models/timesheets.py:952
 msgid "Closed time entries cannot be deleted. Reopen the timesheet first."
 msgstr ""
 "Les saisies clôturées ne peuvent pas être supprimées. Rouvrez d'abord la "
 "feuille de temps."
 
-#: src/krm3/core/models/timesheets.py:367
+#: src/krm3/core/models/timesheets.py:444
 #: src/krm3/missions/templates/admin/missions/mission/upload_image.html:28
 msgid "Day"
 msgstr "Jour"
 
-#: src/krm3/core/models/timesheets.py:370
+#: src/krm3/core/models/timesheets.py:447
 msgid "Notes"
 msgstr "Notes"
 
-#: src/krm3/core/models/timesheets.py:373
+#: src/krm3/core/models/timesheets.py:450
 #: src/krm3/missions/templates/admin/missions/mission/upload_image.html:44
 msgid "Resource"
 msgstr "Ressource"
 
-#: src/krm3/core/models/timesheets.py:376
+#: src/krm3/core/models/timesheets.py:453
 msgid "Hours bank, positive deposits, negative withdrawals"
 msgstr ""
 "Banque d'heures : valeurs positives pour les dépôts, négatives pour les "
 "retraits"
 
-#: src/krm3/core/models/timesheets.py:380
+#: src/krm3/core/models/timesheets.py:457
 msgid "Due hours for the day"
 msgstr "Heures dues pour la journée"
 
-#: src/krm3/core/models/timesheets.py:383
+#: src/krm3/core/models/timesheets.py:460
 msgid "Travel hours"
 msgstr "Heures de déplacement"
 
-#: src/krm3/core/models/timesheets.py:384 src/krm3/timesheet/report/base.py:30
-#: src/krm3/timesheet/report/payslip.py:39
+#: src/krm3/core/models/timesheets.py:461 src/krm3/reports/payslip.py:37
 msgid "Day shift hours"
 msgstr "Heures de jour"
 
-#: src/krm3/core/models/timesheets.py:385 src/krm3/timesheet/report/base.py:31
-#: src/krm3/timesheet/report/payslip.py:40
+#: src/krm3/core/models/timesheets.py:462 src/krm3/reports/payslip.py:38
 msgid "Night shift hours"
 msgstr "Heures de nuit"
 
-#: src/krm3/core/models/timesheets.py:386
+#: src/krm3/core/models/timesheets.py:463
 msgid "On call hours"
 msgstr "Heures d'astreinte"
 
-#: src/krm3/core/models/timesheets.py:389
+#: src/krm3/core/models/timesheets.py:466
 msgid "Is Holiday for resource according to contract's calendar"
 msgstr "Jour férié pour la ressource selon le calendrier du contrat"
 
-#: src/krm3/core/models/timesheets.py:391
+#: src/krm3/core/models/timesheets.py:468
 msgid "Holiday requested by resource"
 msgstr "Congé demandé par la ressource"
 
-#: src/krm3/core/models/timesheets.py:392
+#: src/krm3/core/models/timesheets.py:469
 msgid "Leave hours"
 msgstr "Heures de permission"
 
-#: src/krm3/core/models/timesheets.py:394
+#: src/krm3/core/models/timesheets.py:471
 msgid "Special leave hours"
 msgstr "Heures de congé exceptionnel"
 
-#: src/krm3/core/models/timesheets.py:397
+#: src/krm3/core/models/timesheets.py:474
 msgid "Special leave reason"
 msgstr "Motif du congé exceptionnel"
 
-#: src/krm3/core/models/timesheets.py:399
+#: src/krm3/core/models/timesheets.py:476
 msgid "Sick certificate number"
 msgstr "Numéro du certificat médical"
 
-#: src/krm3/core/models/timesheets.py:400
+#: src/krm3/core/models/timesheets.py:477
 msgid "Resource called in sick"
 msgstr "Ressource en arrêt maladie"
 
-#: src/krm3/core/models/timesheets.py:401
+#: src/krm3/core/models/timesheets.py:478
 msgid "Rest hours"
 msgstr "Heures de repos"
 
-#: src/krm3/core/models/timesheets.py:403
+#: src/krm3/core/models/timesheets.py:480
 msgid "Overtime hours in the day"
 msgstr "Heures supplémentaires de la journée"
 
-#: src/krm3/core/models/timesheets.py:405
+#: src/krm3/core/models/timesheets.py:482
 #, fuzzy
 #| msgid "Meal voucher for the day"
 msgid "Meal voucher threshold"
 msgstr "Ticket-restaurant de la journée"
 
-#: src/krm3/core/models/timesheets.py:406
-msgid "Meal voucher for the day"
-msgstr "Ticket-restaurant de la journée"
-
-#: src/krm3/core/models/timesheets.py:573
+#: src/krm3/core/models/timesheets.py:651
 msgid "Cannot have both task_entry and kwargs"
 msgstr "Impossible d'avoir à la fois task_entry et kwargs"
 
-#: src/krm3/core/models/timesheets.py:623
+#: src/krm3/core/models/timesheets.py:704
 #, python-brace-format
 msgid ""
 "Cannot deposit {bank_hours} bank hours. Total hours would become "
@@ -288,7 +295,7 @@ msgstr ""
 "des heures deviendrait {task_hours}, inférieur aux heures prévues "
 "({scheduled_hours})."
 
-#: src/krm3/core/models/timesheets.py:639
+#: src/krm3/core/models/timesheets.py:720
 #, python-brace-format
 msgid ""
 "Cannot withdraw bank hours when effective hours ({task_hours}) are higher "
@@ -297,7 +304,7 @@ msgstr ""
 "Impossible de retirer des heures de la banque d'heures lorsque les heures "
 "effectives ({task_hours}) dépassent les heures prévues ({scheduled_hours})."
 
-#: src/krm3/core/models/timesheets.py:695
+#: src/krm3/core/models/timesheets.py:776
 #, python-brace-format
 msgid ""
 "This transaction would exceed the maximum bank balance of {limit} hours. "
@@ -306,7 +313,7 @@ msgstr ""
 "Cette opération dépasserait le solde maximal de la banque d'heures de "
 "{limit} heures. Solde actuel : {current}, ajout demandé : {change}"
 
-#: src/krm3/core/models/timesheets.py:703
+#: src/krm3/core/models/timesheets.py:784
 #, python-brace-format
 msgid ""
 "This transaction would exceed the minimum bank balance of {limit} hours. "
@@ -315,42 +322,42 @@ msgstr ""
 "Cette opération dépasserait le solde minimal de la banque d'heures de "
 "{limit} heures. Solde actuel : {current}, variation demandée : {change}"
 
-#: src/krm3/core/models/timesheets.py:711
+#: src/krm3/core/models/timesheets.py:792
 msgid "Cannot modify entries for submitted timesheets"
 msgstr "Impossible de modifier les saisies des feuilles de temps soumises"
 
-#: src/krm3/core/models/timesheets.py:730
-#: src/krm3/timesheet/api/serializers.py:483
+#: src/krm3/core/models/timesheets.py:811
+#: src/krm3/timesheet/api/serializers.py:484
 msgid "Maximum 24 total hours per day."
 msgstr "Maximum 24 heures au total par jour."
 
-#: src/krm3/core/models/timesheets.py:738
+#: src/krm3/core/models/timesheets.py:819
 msgid "Cannot use bank hours during holidays or sick days"
 msgstr ""
 "Impossible d'utiliser la banque d'heures pendant les congés ou les jours de "
 "maladie"
 
-#: src/krm3/core/models/timesheets.py:745
+#: src/krm3/core/models/timesheets.py:826
 #, python-brace-format
 msgid "Cannot deposit bank hours during a {day_type}"
 msgstr ""
 "Impossible de déposer des heures dans la banque d'heures pendant un "
 "{day_type}"
 
-#: src/krm3/core/models/timesheets.py:752
+#: src/krm3/core/models/timesheets.py:833
 msgid "Protocol number can be used only for sick days"
 msgstr ""
 "Le numéro de protocole ne peut être utilisé que pour les jours de maladie"
 
-#: src/krm3/core/models/timesheets.py:755
+#: src/krm3/core/models/timesheets.py:836
 msgid "Protocol number digits must be numeric"
 msgstr "Le numéro de protocole ne doit contenir que des chiffres"
 
-#: src/krm3/core/models/timesheets.py:764
+#: src/krm3/core/models/timesheets.py:845
 msgid "You cannot log more than one kind of non-task hours in a day"
 msgstr "Vous ne pouvez pas saisir plus d'un type d'heures hors tâche par jour"
 
-#: src/krm3/core/models/timesheets.py:771
+#: src/krm3/core/models/timesheets.py:852
 #, fuzzy
 #| msgid "Task entries cannot be added to a sick day or requested holiday."
 msgid "Task hours cannot be recorded on a sick day or requested holiday."
@@ -358,48 +365,103 @@ msgstr ""
 "Impossible d'ajouter des saisies de tâche à un jour de maladie ou de congé "
 "demandé."
 
-#: src/krm3/core/models/timesheets.py:781
+#: src/krm3/core/models/timesheets.py:862
 #, python-brace-format
 msgid ""
 "Total hours ({hours}) cannot exceed the due hours ({due_hours}) when leave, "
 "special leave or rest hours are logged."
 msgstr ""
 
-#: src/krm3/core/models/timesheets.py:790
+#: src/krm3/core/models/timesheets.py:871
 msgid "Cannot request holiday on a public holiday."
 msgstr "Impossible de demander un congé un jour férié."
 
-#: src/krm3/core/models/timesheets.py:883
+#: src/krm3/core/models/timesheets.py:964
 msgid "Cannot modify time entries for submitted timesheets"
 msgstr "Impossible de modifier les saisies des feuilles de temps soumises"
 
-#: src/krm3/core/models/timesheets.py:911
+#: src/krm3/core/models/timesheets.py:990
 msgid "All hours must be 0 or greater"
 msgstr "Toutes les heures doivent être supérieures ou égales à 0"
 
-#: src/krm3/core/models/timesheets.py:916
+#: src/krm3/core/models/timesheets.py:995
 msgid "Task entries cannot be added to a sick day or requested holiday."
 msgstr ""
 "Impossible d'ajouter des saisies de tâche à un jour de maladie ou de congé "
 "demandé."
 
-#: src/krm3/core/models/timesheets.py:923
+#: src/krm3/core/models/timesheets.py:1002
 msgid "The task is not assigned to the resource of the day entry."
 msgstr "La tâche n'est pas attribuée à la ressource de la saisie journalière."
 
-#: src/krm3/core/models/timesheets.py:935
+#: src/krm3/core/models/timesheets.py:1014
 msgid "At least one hours or bank field must be greater than 0"
 msgstr ""
 "Au moins un champ d'heures ou de banque d'heures doit être supérieur à 0"
 
-#: src/krm3/core/models/timesheets.py:991
+#: src/krm3/core/models/timesheets.py:1070
 msgid "holidays.code and optionally subdivision from holidays library"
 msgstr ""
 "holidays.code et, en option, la subdivision de la bibliothèque holidays"
 
-#: src/krm3/core/models/timesheets.py:1011
+#: src/krm3/core/models/timesheets.py:1090
 msgid "Open-ended period not supported"
 msgstr "Période sans date de fin non prise en charge"
+
+#: src/krm3/core/templates/admin/auth/group/members_list.html:7
+#, fuzzy
+#| msgid "Filename"
+msgid "Username"
+msgstr "Nom du fichier"
+
+#: src/krm3/core/templates/admin/auth/group/members_list.html:8
+#, fuzzy
+#| msgid "First Name"
+msgid "First name"
+msgstr "Prénom"
+
+#: src/krm3/core/templates/admin/auth/group/members_list.html:9
+#, fuzzy
+#| msgid "Last Name"
+msgid "Last name"
+msgstr "Nom"
+
+#: src/krm3/core/templates/admin/auth/group/members_list.html:23
+msgid "No users are assigned to this group."
+msgstr ""
+
+#: src/krm3/core/templates/admin/auth/user/permissions_list.html:4
+msgid ""
+"This user is a superuser and has every permission, including those not "
+"assigned below."
+msgstr ""
+
+#: src/krm3/core/templates/admin/auth/user/permissions_list.html:7
+msgid ""
+"This user is not active: the permissions below are assigned but not granted."
+msgstr ""
+
+#: src/krm3/core/templates/admin/auth/user/permissions_list.html:11
+#, fuzzy
+#| msgid "March"
+msgid "Search"
+msgstr "Mars"
+
+#: src/krm3/core/templates/admin/auth/user/permissions_list.html:13
+msgid "Permission or group name"
+msgstr ""
+
+#: src/krm3/core/templates/admin/auth/user/permissions_list.html:21
+msgid "assigned directly"
+msgstr ""
+
+#: src/krm3/core/templates/admin/auth/user/permissions_list.html:25
+msgid "No permission or group matches the search."
+msgstr ""
+
+#: src/krm3/core/templates/admin/auth/user/permissions_list.html:50
+msgid "No permissions are assigned to this user, directly or through a group."
+msgstr ""
 
 #: src/krm3/documents/importers/payslip.py:15
 msgid "KT Payslip"
@@ -414,22 +476,132 @@ msgstr "Envoyer"
 msgid "“%(path)s” does not exist"
 msgstr "« %(path)s » n'existe pas"
 
-#: src/krm3/missions/api/serializers/expense.py:61
+#: src/krm3/missions/admin/reimbursement.py:229
+msgid ""
+"Cannot generate the reimbursement report because one or more selected "
+"reimbursements have no associated expenses."
+msgstr ""
+
+#: src/krm3/missions/api/serializers/expense.py:80
+msgid "The file must be sent as a base64 data URL."
+msgstr ""
+
+#: src/krm3/missions/api/serializers/expense.py:113
+msgid "You are not allowed to set the reimbursement amount"
+msgstr ""
+
+#: src/krm3/missions/api/serializers/expense.py:126
 msgid "You can only add expenses to your own missions"
 msgstr ""
 
-#: src/krm3/missions/api/serializers/mission.py:76
+#: src/krm3/missions/api/serializers/mission.py:93
 msgid "You can only use your own resource"
 msgstr ""
 
-#: src/krm3/missions/api/views.py:45
+#: src/krm3/missions/api/serializers/mission.py:120
+msgid "The resource has no current or future task in this project"
+msgstr ""
+
+#: src/krm3/missions/api/views.py:67
 msgid "You cannot create missions"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate.html:6
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:6
+msgid "Home"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate.html:17
+msgid ""
+"Nothing is changed yet: the next page lists what the termination deletes or "
+"truncates."
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate.html:19
+msgid "Review termination"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate.html:20
+#: src/krm3/web/templates/user_profile.html:161
+msgid "Cancel"
+msgstr "Annuler"
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:15
+#, python-format
+msgid ""
+"The contract of %(resource)s will end on %(day)s. The following changes will "
+"be made:"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:18
+#, fuzzy
+#| msgid "Closed day entries cannot be modified."
+msgid "Day entries to be deleted"
+msgstr "Les saisies journalières clôturées ne peuvent pas être modifiées."
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:22
+#, fuzzy
+#| msgid "Submitted"
+msgid "submitted"
+msgstr "Soumis"
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:26
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:37
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:48
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:68
+msgid "None"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:29
+msgid "Tasks to be deleted (starting after the end date)"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:33
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:44
+msgid "open"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:40
+msgid "Tasks to be truncated at the end date"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:51
+msgid "Timesheet submissions to be amended"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:56
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:62
+#, fuzzy
+#| msgid "Closed"
+msgid "closed"
+msgstr "Fermé"
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:57
+#, python-format
+msgid "truncated to end on %(day)s"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:57
+msgid "snapshot rebuilt"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:63
+msgid "deleted"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:77
+msgid "Yes, terminate the contract"
+msgstr ""
+
+#: src/krm3/missions/templates/admin/core/contract/terminate_confirm.html:78
+msgid "No, take me back"
 msgstr ""
 
 #: src/krm3/missions/templates/admin/missions/expense/expense_qr.html:9
 #: src/krm3/missions/templates/admin/missions/reimbursement/preview.html:5
 #: src/krm3/missions/templates/admin/missions/reimbursement/results.html:5
 #: src/krm3/missions/templates/admin/missions/reimbursement/summary.html:20
+#: src/krm3/web/templates/admin/base_site.html:24
 msgid "Django administration"
 msgstr "Administration de Django"
 
@@ -445,7 +617,7 @@ msgstr "Connexion"
 
 #: src/krm3/missions/templates/admin/missions/mission/upload_image.html:20
 #: src/krm3/web/templates/document_list.html:21
-#: src/krm3/web/templates/user_resource.html:59
+#: src/krm3/web/templates/user_profile.html:59
 msgid "Back"
 msgstr "Retour"
 
@@ -502,109 +674,191 @@ msgstr "Soumettre l'image"
 msgid "Contract matching task period not found"
 msgstr "Aucun contrat correspondant à la période de la tâche"
 
-#: src/krm3/reports/availability.py:22
-#: src/krm3/timesheet/report/availability.py:22
-#: src/krm3/timesheet/report/availability.py:143
+#: src/krm3/reports/availability.py:23
 msgid "H"
 msgstr "C"
 
-#: src/krm3/reports/availability.py:23
-#: src/krm3/timesheet/report/availability.py:23
-#: src/krm3/timesheet/report/availability.py:145
+#: src/krm3/reports/availability.py:24
 msgid "S"
 msgstr "M"
 
-#: src/krm3/reports/availability.py:24
-#: src/krm3/timesheet/report/availability.py:24
-#: src/krm3/timesheet/report/availability.py:148
+#: src/krm3/reports/availability.py:25
 msgid "L"
 msgstr "P"
 
-#: src/krm3/reports/availability.py:25
-#: src/krm3/timesheet/report/availability.py:25
-#: src/krm3/timesheet/report/availability.py:150
+#: src/krm3/reports/availability.py:26
 msgid "SL"
 msgstr "CE"
 
-#: src/krm3/reports/availability.py:26
-#: src/krm3/timesheet/report/availability.py:26
-#: src/krm3/timesheet/report/availability.py:152
+#: src/krm3/reports/availability.py:27
 msgid "R"
 msgstr "R"
 
-#: src/krm3/reports/availability.py:117
-#: src/krm3/timesheet/report/availability.py:117
+#: src/krm3/reports/availability.py:126 src/krm3/reports/payslip.py:473
+#: src/krm3/reports/payslip.py:574 src/krm3/reports/task.py:154
 #: src/krm3/web/templates/report.html:69
-#: src/krm3/web/templates/task_report.html:82
+#: src/krm3/web/templates/task_report.html:85
 msgid "Days"
 msgstr "Jours"
 
-#: src/krm3/timesheet/api/serializers.py:156
+#: src/krm3/reports/payslip.py:34
+msgid "Bank hours"
+msgstr "Banque d'heures"
+
+#: src/krm3/reports/payslip.py:35
+msgid "Due hours"
+msgstr "Heures dues"
+
+#: src/krm3/reports/payslip.py:36 src/krm3/reports/payslip.py:49
+msgid "Regular hours"
+msgstr "Heures normales"
+
+#: src/krm3/reports/payslip.py:39 src/krm3/reports/payslip.py:51
+#: src/krm3/reports/task.py:164
+msgid "On call"
+msgstr "Astreinte"
+
+#: src/krm3/reports/payslip.py:40 src/krm3/reports/task.py:165
+msgid "Travel"
+msgstr "Déplacement"
+
+#: src/krm3/reports/payslip.py:41 src/krm3/reports/payslip.py:52
+msgid "Holiday"
+msgstr "Congés"
+
+#: src/krm3/reports/payslip.py:42 src/krm3/reports/payslip.py:53
+msgid "Leave"
+msgstr "Permissions"
+
+#: src/krm3/reports/payslip.py:43 src/krm3/reports/payslip.py:55
+msgid "Rest"
+msgstr "Repos"
+
+#: src/krm3/reports/payslip.py:44 src/krm3/reports/payslip.py:56
+msgid "Overtime"
+msgstr "Heures supplémentaires"
+
+#: src/krm3/reports/payslip.py:45 src/krm3/reports/payslip.py:57
+msgid "Meal voucher"
+msgstr "Ticket-restaurant"
+
+#: src/krm3/reports/payslip.py:50 src/krm3/reports/task.py:163
+msgid "Night shift"
+msgstr "Travail de nuit"
+
+#: src/krm3/reports/payslip.py:54 src/krm3/reports/payslip.py:619
+msgid "Sick"
+msgstr "Maladie"
+
+#: src/krm3/reports/payslip.py:270
+#, python-brace-format
+msgid "Special leave ({sl_title})"
+msgstr "Congé exceptionnel ({sl_title})"
+
+#: src/krm3/reports/payslip.py:275 src/krm3/reports/payslip.py:619
+#, python-brace-format
+msgid "Sick {protocol}"
+msgstr "Maladie {protocol}"
+
+#: src/krm3/reports/payslip.py:473 src/krm3/reports/payslip.py:575
+#: src/krm3/reports/task.py:155 src/krm3/web/templates/report.html:70
+#: src/krm3/web/templates/task_report.html:86
+msgid "Total HH"
+msgstr "Total HH"
+
+#: src/krm3/reports/payslip.py:477
+#, python-brace-format
+msgid "Days {working_days}"
+msgstr "Jours {working_days}"
+
+#: src/krm3/reports/payslip.py:607
+#, python-brace-format
+msgid "Special leave ({title})"
+msgstr "Congé exceptionnel ({title})"
+
+#: src/krm3/reports/renderers/payslip.py:61
+msgid "No data available"
+msgstr "Aucune donnée disponible"
+
+#: src/krm3/reports/renderers/task.py:59
+#: src/krm3/web/templates/task_report.html:98
+msgid "No tasks assigned"
+msgstr "Aucune tâche attribuée"
+
+#: src/krm3/reports/task.py:161
+msgid "Total per day"
+msgstr "Total par jour"
+
+#: src/krm3/reports/task.py:172
+msgid "Absences"
+msgstr "Absences"
+
+#: src/krm3/timesheet/api/serializers.py:157
 msgid "Provide either day or dates, but not both."
 msgstr "Indiquez soit day, soit dates, mais pas les deux."
 
-#: src/krm3/timesheet/api/serializers.py:183
+#: src/krm3/timesheet/api/serializers.py:184
 msgid "A day cannot be both holiday and sick."
 msgstr "Un jour ne peut pas être à la fois un congé et un jour de maladie."
 
-#: src/krm3/timesheet/api/serializers.py:186
+#: src/krm3/timesheet/api/serializers.py:187
 msgid "Protocol number can only be set for a sick day."
 msgstr ""
 "Le numéro de protocole ne peut être indiqué que pour un jour de maladie."
 
-#: src/krm3/timesheet/api/serializers.py:190
+#: src/krm3/timesheet/api/serializers.py:191
 msgid "A special leave reason is required when special leave hours are set."
 msgstr ""
 "Un motif de congé exceptionnel est obligatoire lorsque des heures de congé "
 "exceptionnel sont indiquées."
 
-#: src/krm3/timesheet/api/serializers.py:207
+#: src/krm3/timesheet/api/serializers.py:208
 #, python-brace-format
 msgid "You cannot deposit more than {limit} hours in the bank of hours."
 msgstr ""
 
-#: src/krm3/timesheet/api/serializers.py:213
+#: src/krm3/timesheet/api/serializers.py:214
 #, python-brace-format
 msgid "You cannot withdraw more than {limit} hours from the bank of hours."
 msgstr ""
 
-#: src/krm3/timesheet/api/serializers.py:221
+#: src/krm3/timesheet/api/serializers.py:222
 msgid "Hours must be between 0 and 24."
 msgstr "Les heures doivent être comprises entre 0 et 24."
 
-#: src/krm3/timesheet/api/serializers.py:233
-#: src/krm3/timesheet/api/serializers.py:271
+#: src/krm3/timesheet/api/serializers.py:234
+#: src/krm3/timesheet/api/serializers.py:272
 msgid "A day entry already exists for this resource and date."
 msgstr "Une saisie journalière existe déjà pour cette ressource et cette date."
 
-#: src/krm3/timesheet/api/serializers.py:237
+#: src/krm3/timesheet/api/serializers.py:238
 msgid "No valid contract found for this date."
 msgstr "Aucun contrat valide trouvé pour cette date."
 
-#: src/krm3/timesheet/api/serializers.py:243
+#: src/krm3/timesheet/api/serializers.py:244
 msgid "The special leave reason is not valid for this date."
 msgstr "Le motif de congé exceptionnel n'est pas valide pour cette date."
 
-#: src/krm3/timesheet/api/serializers.py:383
+#: src/krm3/timesheet/api/serializers.py:384
 msgid "You do not have permission to perform this action."
 msgstr "Vous n'avez pas l'autorisation d'effectuer cette action."
 
-#: src/krm3/timesheet/api/serializers.py:393
+#: src/krm3/timesheet/api/serializers.py:394
 msgid "The task is not assigned to the selected resource."
 msgstr "La tâche n'est pas attribuée à la ressource sélectionnée."
 
-#: src/krm3/timesheet/api/serializers.py:397
+#: src/krm3/timesheet/api/serializers.py:398
 msgid "You do not have permission to create task entries for this resource."
 msgstr ""
 "Vous n'avez pas l'autorisation de créer des saisies de tâche pour cette "
 "ressource."
 
-#: src/krm3/timesheet/api/serializers.py:407
+#: src/krm3/timesheet/api/serializers.py:408
 msgid "Cannot create task entries outside the task period."
 msgstr ""
 "Impossible de créer des saisies de tâche en dehors de la période de la tâche."
 
-#: src/krm3/timesheet/api/serializers.py:422
+#: src/krm3/timesheet/api/serializers.py:423
 #, python-brace-format
 msgid ""
 "The selected dates are non-working days: {dates}. Add them individually if "
@@ -613,20 +867,20 @@ msgstr ""
 "Les dates sélectionnées sont des jours non ouvrés : {dates}. Ajoutez-les "
 "individuellement si nécessaire."
 
-#: src/krm3/timesheet/api/serializers.py:446
+#: src/krm3/timesheet/api/serializers.py:447
 #, python-brace-format
 msgid "Hours must not be negative, got {value}."
 msgstr "Les heures ne doivent pas être négatives, valeur reçue : {value}."
 
-#: src/krm3/timesheet/api/serializers.py:477
+#: src/krm3/timesheet/api/serializers.py:478
 msgid "Maximum 16 daytime hours per day."
 msgstr "Maximum 16 heures de jour par jour."
 
-#: src/krm3/timesheet/api/serializers.py:480
+#: src/krm3/timesheet/api/serializers.py:481
 msgid "Maximum 8 nighttime hours per day."
 msgstr "Maximum 8 heures de nuit par jour."
 
-#: src/krm3/timesheet/api/serializers.py:502
+#: src/krm3/timesheet/api/serializers.py:503
 #, python-brace-format
 msgid ""
 "Maximum {hours} working hours for this day because the remaining due hours "
@@ -635,27 +889,27 @@ msgstr ""
 "Maximum {hours} heures travaillées pour cette journée, car les heures dues "
 "restantes sont couvertes par des permissions, du repos ou la banque d'heures."
 
-#: src/krm3/timesheet/api/serializers.py:585
+#: src/krm3/timesheet/api/serializers.py:586
 #, python-brace-format
 msgid "No valid contract found for {day}."
 msgstr "Aucun contrat valide trouvé pour le {day}."
 
-#: src/krm3/timesheet/api/serializers.py:618
+#: src/krm3/timesheet/api/serializers.py:619
 msgid "Cannot add task entries to a sick day or requested holiday."
 msgstr ""
 "Impossible d'ajouter des saisies de tâche à un jour de maladie ou de congé "
 "demandé."
 
-#: src/krm3/timesheet/api/serializers.py:625
+#: src/krm3/timesheet/api/serializers.py:626
 msgid "Cannot autofill a public holiday."
 msgstr "Impossible de remplir automatiquement un jour férié."
 
-#: src/krm3/timesheet/api/serializers.py:711
+#: src/krm3/timesheet/api/serializers.py:712
 #, python-brace-format
 msgid "Reason for special leave is not valid yet: \"{value}\""
 msgstr "Le motif de congé exceptionnel n'est pas encore valide : « {value} »"
 
-#: src/krm3/timesheet/api/serializers.py:716
+#: src/krm3/timesheet/api/serializers.py:717
 #, python-brace-format
 msgid "Reason for special leave is expired: \"{value}\""
 msgstr "Le motif de congé exceptionnel a expiré : « {value} »"
@@ -677,114 +931,11 @@ msgstr "Aucun contrat trouvé pour {} le {}"
 msgid "DayEntry already exists"
 msgstr "La saisie journalière existe déjà"
 
-#: src/krm3/timesheet/report/base.py:27 src/krm3/timesheet/report/payslip.py:36
-msgid "Bank hours"
-msgstr "Banque d'heures"
-
-#: src/krm3/timesheet/report/base.py:28 src/krm3/timesheet/report/payslip.py:37
-msgid "Due hours"
-msgstr "Heures dues"
-
-#: src/krm3/timesheet/report/base.py:29 src/krm3/timesheet/report/payslip.py:38
-#: src/krm3/timesheet/report/payslip_report.py:24
-msgid "Regular hours"
-msgstr "Heures normales"
-
-#: src/krm3/timesheet/report/base.py:32 src/krm3/timesheet/report/payslip.py:41
-#: src/krm3/timesheet/report/payslip_report.py:26
-#: src/krm3/timesheet/report/task.py:20
-msgid "On call"
-msgstr "Astreinte"
-
-#: src/krm3/timesheet/report/base.py:33 src/krm3/timesheet/report/payslip.py:42
-#: src/krm3/timesheet/report/task.py:21
-msgid "Travel"
-msgstr "Déplacement"
-
-#: src/krm3/timesheet/report/base.py:34 src/krm3/timesheet/report/payslip.py:43
-#: src/krm3/timesheet/report/payslip_report.py:27
-msgid "Holiday"
-msgstr "Congés"
-
-#: src/krm3/timesheet/report/base.py:35 src/krm3/timesheet/report/payslip.py:44
-#: src/krm3/timesheet/report/payslip_report.py:28
-msgid "Leave"
-msgstr "Permissions"
-
-#: src/krm3/timesheet/report/base.py:36 src/krm3/timesheet/report/payslip.py:45
-#: src/krm3/timesheet/report/payslip_report.py:30
-msgid "Rest"
-msgstr "Repos"
-
-#: src/krm3/timesheet/report/base.py:37 src/krm3/timesheet/report/payslip.py:46
-#: src/krm3/timesheet/report/payslip_report.py:31
-msgid "Overtime"
-msgstr "Heures supplémentaires"
-
-#: src/krm3/timesheet/report/base.py:38 src/krm3/timesheet/report/payslip.py:47
-#: src/krm3/timesheet/report/payslip_report.py:32
-msgid "Meal voucher"
-msgstr "Ticket-restaurant"
-
-#: src/krm3/timesheet/report/payslip.py:215
-#, python-brace-format
-msgid "Special leave ({title})"
-msgstr "Congé exceptionnel ({title})"
-
-#: src/krm3/timesheet/report/payslip.py:230
-#, python-brace-format
-msgid "Sick {title}"
-msgstr "Maladie {title}"
-
-#: src/krm3/timesheet/report/payslip.py:230
-#: src/krm3/timesheet/report/payslip_report.py:29
-msgid "Sick"
-msgstr "Maladie"
-
-#: src/krm3/timesheet/report/payslip_report.py:25
-#: src/krm3/timesheet/report/task.py:19
-msgid "Night shift"
-msgstr "Travail de nuit"
-
-#: src/krm3/timesheet/report/payslip_report.py:81
-#, python-brace-format
-msgid "Days {working_days}"
-msgstr "Jours {working_days}"
-
-#: src/krm3/timesheet/report/payslip_report.py:82
-#: src/krm3/web/templates/report.html:70
-#: src/krm3/web/templates/task_report.html:83
-msgid "Total HH"
-msgstr "Total HH"
-
-#: src/krm3/timesheet/report/payslip_report.py:108
-#, python-brace-format
-msgid "Special leave ({sl_title})"
-msgstr "Congé exceptionnel ({sl_title})"
-
-#: src/krm3/timesheet/report/payslip_report.py:113
-#, python-brace-format
-msgid "Sick {protocol}"
-msgstr "Maladie {protocol}"
-
-#: src/krm3/timesheet/report/payslip_report.py:164
-msgid "No data available"
-msgstr "Aucune donnée disponible"
-
-#: src/krm3/timesheet/report/task.py:195
-msgid "Total per day"
-msgstr "Total par jour"
-
-#: src/krm3/timesheet/report/task.py:271
-msgid "Absences"
-msgstr "Absences"
-
 #: src/krm3/utils/filters.py:9 src/krm3/utils/filters.py:21
 msgid "Recent"
 msgstr "Récent"
 
-#: src/krm3/utils/filters.py:22 src/krm3/web/views.py:443
-#: src/krm3/web/views.py:446 src/krm3/web/views.py:451
+#: src/krm3/utils/filters.py:22 src/krm3/web/views.py:388
 msgid "All"
 msgstr "Tous"
 
@@ -827,6 +978,12 @@ msgstr ""
 #: src/krm3/utils/rates.py:36
 msgid "Amount base recalculated"
 msgstr ""
+
+#: src/krm3/web/templates/admin/base_site.html:3
+#, fuzzy
+#| msgid "Django administration"
+msgid "Django site admin"
+msgstr "Administration de Django"
 
 #: src/krm3/web/templates/availability_report.html:27
 #: src/krm3/web/templates/report.html:26
@@ -1061,10 +1218,11 @@ msgid "Apply filters"
 msgstr "Appliquer les filtres"
 
 #: src/krm3/web/templates/report.html:51
+#: src/krm3/web/templates/task_report.html:75
 msgid "Download report"
 msgstr "Télécharger le rapport"
 
-#: src/krm3/web/templates/report.html:97
+#: src/krm3/web/templates/report.html:110
 msgid "No time entries available"
 msgstr "Aucune saisie disponible"
 
@@ -1097,123 +1255,166 @@ msgstr "Tâches"
 msgid "Tasks only"
 msgstr "Tâches uniquement :"
 
-#: src/krm3/web/templates/task_report.html:97
-msgid "No tasks assigned"
-msgstr "Aucune tâche attribuée"
-
-#: src/krm3/web/templates/user_resource.html:26
+#: src/krm3/web/templates/user_profile.html:26
 msgid "Contact VCARD"
 msgstr "VCARD du contact"
 
-#: src/krm3/web/templates/user_resource.html:71
+#: src/krm3/web/templates/user_profile.html:64
+msgid "Profile sections"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:66
+msgid "Profile"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:68
+#, fuzzy
+#| msgid "Apply Filters"
+msgid "Filters"
+msgstr "Appliquer les filtres"
+
+#: src/krm3/web/templates/user_profile.html:83
+msgid "Open the page with this filter"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:88
+msgid "Default"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:98
+#, fuzzy
+#| msgid "Add Condition"
+msgid "No conditions"
+msgstr "Ajouter une condition"
+
+#: src/krm3/web/templates/user_profile.html:104
+msgid "Delete this filter?"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:107
+#, python-format
+msgid "Delete filter %(name)s"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:108
+msgid "Delete"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:116
+msgid "You have no saved filters. Use \\"
+msgstr ""
+
+#: src/krm3/web/templates/user_profile.html:128
 msgid "First Name"
 msgstr "Prénom"
 
-#: src/krm3/web/templates/user_resource.html:81
+#: src/krm3/web/templates/user_profile.html:138
 msgid "Last Name"
 msgstr "Nom"
 
-#: src/krm3/web/templates/user_resource.html:91
+#: src/krm3/web/templates/user_profile.html:148
 msgid "Preferred Language"
 msgstr "Langue préférée"
 
-#: src/krm3/web/templates/user_resource.html:104
-msgid "Cancel"
-msgstr "Annuler"
-
-#: src/krm3/web/templates/user_resource.html:107
+#: src/krm3/web/templates/user_profile.html:164
 msgid "Save Changes"
 msgstr "Enregistrer les modifications"
 
-#: src/krm3/web/views.py:116
-msgid "Profile updated successfully."
-msgstr "Profil mis à jour avec succès."
-
-#: src/krm3/web/views.py:179 src/krm3/web/views.py:342
-#: src/krm3/web/views.py:410
+#: src/krm3/web/views.py:55
 msgid "January"
 msgstr "Janvier"
 
-#: src/krm3/web/views.py:180 src/krm3/web/views.py:343
-#: src/krm3/web/views.py:411
+#: src/krm3/web/views.py:56
 msgid "February"
 msgstr "Février"
 
-#: src/krm3/web/views.py:181 src/krm3/web/views.py:344
-#: src/krm3/web/views.py:412
+#: src/krm3/web/views.py:57
 msgid "March"
 msgstr "Mars"
 
-#: src/krm3/web/views.py:182 src/krm3/web/views.py:345
-#: src/krm3/web/views.py:413
+#: src/krm3/web/views.py:58
 msgid "April"
 msgstr "Avril"
 
-#: src/krm3/web/views.py:183 src/krm3/web/views.py:346
-#: src/krm3/web/views.py:414
+#: src/krm3/web/views.py:59
 msgid "May"
 msgstr "Mai"
 
-#: src/krm3/web/views.py:184 src/krm3/web/views.py:347
-#: src/krm3/web/views.py:415
+#: src/krm3/web/views.py:60
 msgid "June"
 msgstr "Juin"
 
-#: src/krm3/web/views.py:185 src/krm3/web/views.py:348
-#: src/krm3/web/views.py:416
+#: src/krm3/web/views.py:61
 msgid "July"
 msgstr "Juillet"
 
-#: src/krm3/web/views.py:186 src/krm3/web/views.py:349
-#: src/krm3/web/views.py:417
+#: src/krm3/web/views.py:62
 msgid "August"
 msgstr "Août"
 
-#: src/krm3/web/views.py:187 src/krm3/web/views.py:350
-#: src/krm3/web/views.py:418
+#: src/krm3/web/views.py:63
 msgid "September"
 msgstr "Septembre"
 
-#: src/krm3/web/views.py:188 src/krm3/web/views.py:351
-#: src/krm3/web/views.py:419
+#: src/krm3/web/views.py:64
 msgid "October"
 msgstr "Octobre"
 
-#: src/krm3/web/views.py:189 src/krm3/web/views.py:352
-#: src/krm3/web/views.py:420
+#: src/krm3/web/views.py:65
 msgid "November"
 msgstr "Novembre"
 
-#: src/krm3/web/views.py:190 src/krm3/web/views.py:353
-#: src/krm3/web/views.py:421
+#: src/krm3/web/views.py:66
 msgid "December"
 msgstr "Décembre"
 
+#: src/krm3/web/views.py:90
+#, fuzzy
+#| msgid "Prev month"
+msgid "Invalid month"
+msgstr "Mois précédent"
+
+#: src/krm3/web/views.py:163
+msgid "Profile updated successfully."
+msgstr "Profil mis à jour avec succès."
+
 #: src/krm3/web/views.py:203
+#, python-brace-format
+msgid "Filter \"{name}\" deleted."
+msgstr ""
+
+#: src/krm3/web/views.py:228
 msgid "All projects"
 msgstr "Tous les projets"
 
-#: src/krm3/web/views.py:322
+#: src/krm3/web/views.py:344
 #, python-brace-format
 msgid "Resource report {title}"
 msgstr "Rapport de la ressource {title}"
 
-#: src/krm3/web/views.py:541
+#: src/krm3/web/views.py:540
 msgid "Error loading documents. Please try again."
 msgstr "Erreur lors du chargement des documents. Veuillez réessayer."
 
-#: src/krm3/web/views.py:566
+#: src/krm3/web/views.py:565
 msgid "Invalid filter format. Please try again."
 msgstr "Format de filtre non valide. Veuillez réessayer."
 
-#: src/krm3/web/views.py:571
+#: src/krm3/web/views.py:570
 msgid "Invalid filter encoding. Please try again."
 msgstr "Encodage de filtre non valide. Veuillez réessayer."
 
-#: src/krm3/web/views.py:580
+#: src/krm3/web/views.py:579
 msgid "Error applying filter. Please check your filter criteria."
 msgstr ""
 "Erreur lors de l'application du filtre. Veuillez vérifier vos critères."
+
+#~ msgid "Meal voucher for the day"
+#~ msgstr "Ticket-restaurant de la journée"
+
+#, python-brace-format
+#~ msgid "Sick {title}"
+#~ msgstr "Maladie {title}"
 
 #~ msgid "Sunday always a holiday"
 #~ msgstr "Dimanche toujours férié"

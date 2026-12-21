@@ -11,7 +11,7 @@ from ktcalendars import KTCalendar, KTDateRange, KTDay
 
 from krm3.core.models import Contract, DayEntry, Project, Resource, ResourceQuerySet
 from krm3.reports.generator import Period, ReportGenerator
-from krm3.timesheet.report.queries import resources_in_period
+from krm3.reports.queries import resources_in_period
 
 
 type WorkdayMapping = dict[tuple[dt.date, str], bool]

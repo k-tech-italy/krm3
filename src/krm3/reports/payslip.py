@@ -15,7 +15,7 @@ from ktcalendars import KTDateRange, KTDay
 
 from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TimesheetSubmission, User
 from krm3.reports.generator import Period, ReportGenerator
-from krm3.timesheet.report.queries import resources_in_period
+from krm3.reports.queries import resources_in_period
 from krm3.timesheet.utils import calculate_regular_hours
 from krm3.utils import i18n
 
