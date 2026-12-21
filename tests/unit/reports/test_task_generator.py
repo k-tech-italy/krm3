@@ -145,6 +145,23 @@ def test_report_keeps_fractional_schedules_exact(admin_user):
 
 
 @pytest.mark.django_db
+def test_report_rounds_total_days_to_two_decimals(admin_user):
+    schedule = {'mon': 6, 'tue': 6, 'wed': 6, 'thu': 6, 'fri': 6, 'sat': 0, 'sun': 0}
+    contract = ContractFactory(period=(_dt('2020-01-01'), None), working_schedule=schedule)
+    short_task = TaskFactory(resource=contract.resource, period=PERIOD, title='Short')
+    long_task = TaskFactory(resource=contract.resource, period=PERIOD, title='Long')
+    day_entry = DayEntryFactory(day=_dt('2025-06-16'), resource=contract.resource, contract=contract)
+    TaskEntryFactory(day_entry=day_entry, day_shift_hours=Decimal('0.5'), task=short_task)
+    TaskEntryFactory(day_entry=day_entry, day_shift_hours=Decimal(1), task=long_task)
+
+    _resource_data, sheet = _sheet(TaskReport(PERIOD, admin_user), contract.resource)
+
+    assert str(_row(sheet, short_task)[1]) == '0.08'  # 0.5/6
+    assert str(_row(sheet, long_task)[1]) == '0.17'  # 1/6, rounded half up
+    assert str(_row(sheet, _('Total per day'))[1]) == '0.25'  # 1.5/6
+
+
+@pytest.mark.django_db
 def test_report_task_rows_follow_legacy_order_and_totals(admin_user, task_report_data):
     task_1, task_2, _task_3 = task_report_data['tasks']
     r1, _r2 = task_report_data['resources']

@@ -4,7 +4,7 @@ import datetime as dt
 import json
 from collections import defaultdict
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack, override
 
@@ -32,6 +32,10 @@ from krm3.utils.numbers import normal, safe_dec
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+
+# days are fractions of the scheduled hours (e.g. 1h of 6h), which have no exact decimal form
+TOTAL_DAYS_STEP = Decimal('0.01')
 
 
 @dataclass(frozen=True)
@@ -197,7 +201,7 @@ class TaskReportDatabook(tablib.Databook):
                 if day.is_workday and value > 0 and day.scheduled_hours > 0
             ),
             Decimal(0),
-        )
+        ).quantize(TOTAL_DAYS_STEP, rounding=ROUND_HALF_UP)
         display = display_values if display_values is not None else values
         return (
             str(label),
