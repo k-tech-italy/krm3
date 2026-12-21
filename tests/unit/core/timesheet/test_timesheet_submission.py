@@ -559,16 +559,14 @@ def test_submission_report_reuses_given_contracts(django_assert_num_queries):
     assert [day.contract for day in report_days] == [contract, contract]
 
 
-def test_submission_report_fetches_referenced_contracts_missing_from_given_ones():
+def test_submission_report_rejects_referenced_contracts_missing_from_given_ones(django_assert_num_queries):
     resource = ResourceFactory()
     contract = ContractFactory(resource=resource, period=(date(2025, 1, 1), date(2025, 2, 1)))
     submission = _current_format_submission(resource, contract.pk)
 
-    day_with_entry, day_without_entry = Krm3Day.from_submission(submission, contracts=[])
-
-    # the day entry's contract is fetched; days without entries only look in the given contracts
-    assert day_with_entry.contract == contract
-    assert day_without_entry.contract is None
+    # the caller must pass every referenced contract: a missing one is corrupt data, not fetched
+    with django_assert_num_queries(0), pytest.raises(KeyError):
+        list(Krm3Day.from_submission(submission, contracts=[]))
 
 
 def test_legacy_submission_report_reuses_given_contracts(django_assert_num_queries):
@@ -646,13 +644,17 @@ def test_submission_report_reuses_given_special_leave_reasons(django_assert_num_
     assert report_day.data_special_leave_reason == reason
 
 
+@pytest.mark.usefixtures('january_2025_extra_holidays_cached')
 @pytest.mark.parametrize('legacy', [pytest.param(False, id='current-format'), pytest.param(True, id='legacy-format')])
-def test_submission_report_fetches_special_leave_reasons_missing_from_given_ones(legacy):
+def test_submission_report_leaves_special_leave_reasons_missing_from_given_ones_empty(
+    django_assert_num_queries, legacy
+):
     resource = ResourceFactory()
     contract = ContractFactory(resource=resource, period=(date(2025, 1, 1), date(2025, 2, 1)))
     reason = SpecialLeaveReasonFactory()
     submission = _special_leave_submission(resource, contract.pk, reason.pk, legacy=legacy)
 
-    [report_day] = Krm3Day.from_submission(submission, contracts=[contract], special_leave_reasons={})
+    with django_assert_num_queries(0):
+        [report_day] = Krm3Day.from_submission(submission, contracts=[contract], special_leave_reasons={})
 
-    assert report_day.data_special_leave_reason == reason
+    assert report_day.data_special_leave_reason is None

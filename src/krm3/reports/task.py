@@ -252,15 +252,16 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
             resources = [db_resource for db_resource in resources if db_resource.pk in tasks_by_resource]
         resource_ids = [db_resource.pk for db_resource in resources]
 
+        submissions = TimesheetSubmission.objects.get_closed_in_period(self.period_start, last_day, resources).order_by(
+            'period'
+        )
+        prefetch_related_objects(resources, Prefetch('timesheetsubmission_set', queryset=submissions))
         # `prefetch_related_objects` limits the contracts to `resources` itself
         contracts = (
-            Contract.objects.active_between(self.period_start, last_day)
+            Contract.objects.active_between(*self._contracts_span(resources, last_day))
             # `Contract.calendar_code` reads the city and country of every contract
             .select_related('base_in__country')
             .order_by('period')
-        )
-        submissions = TimesheetSubmission.objects.get_closed_in_period(self.period_start, last_day, resources).order_by(
-            'period'
         )
         prefetch_related_objects(
             resources,
@@ -272,7 +273,6 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
                     'special_leave_reason'
                 ),
             ),
-            Prefetch('timesheetsubmission_set', queryset=submissions),
         )
 
         task_entries = self._get_task_entries(resource_ids, last_day)
@@ -289,6 +289,21 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
             self._collect_resource(db_resource, tasks_by_resource, task_entries, special_leave_reasons)
             for db_resource in resources
         ]
+
+    def _contracts_span(self, resources: Sequence[Resource], last_day: dt.date) -> tuple[dt.date, dt.date | None]:
+        """Return the first and last day (`None` if open-ended) of the contracts the report needs.
+
+        The snapshot of a closed submission refers to the contracts of its whole period, which may extend beyond
+        the report month: they are loaded with the others, so decoding the snapshots runs no queries.
+        """
+        start, end = self.period_start, last_day
+        for db_resource in resources:
+            for submission in db_resource.timesheetsubmission_set.all():
+                start = min(start, submission.period.lower)
+                if end is not None:
+                    upper = submission.period.upper
+                    end = None if upper is None else max(end, upper - dt.timedelta(days=1))
+        return start, end
 
     @staticmethod
     def _get_resources(

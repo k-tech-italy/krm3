@@ -143,11 +143,13 @@ class Krm3Day(KTDay):
 
         :param submission: the `TimesheetSubmission` to convert
         :param contracts: the resource's contracts ordered by period, when the caller has already loaded them
-            (ideally with `base_in__country`), so they are not queried again. Days not covered by any of them
-            are treated as having no contract; contracts referenced by the submission's day entries but missing
-            from the list are fetched.
+            (ideally with `base_in__country`), so decoding runs no queries. They must include every contract
+            the submission's day entries refer to: a missing one is corrupt data and raises `KeyError`. Days
+            without an entry and not covered by any of them are treated as having no contract.
+            When `None`, the contracts overlapping the submission's period are queried.
         :param special_leave_reasons: special leave reasons by id, when the caller has already loaded them (see
-            `snapshot_special_leave_reason_ids`); referenced reasons missing from the mapping are fetched.
+            `snapshot_special_leave_reason_ids`); referenced reasons missing from the mapping are left empty.
+            When `None`, the reasons the snapshot refers to are queried.
         :return: a lazy sequence of `Krm3Day`s covering the submission's time period
         """
         from krm3.core.models import Contract, DayEntry, SpecialLeaveReason, TaskEntry  # noqa: PLC0415
@@ -160,11 +162,8 @@ class Krm3Day(KTDay):
                 .order_by('period')
             )
         contracts = list(contracts)
-        # referenced reasons missing from the mapping are fetched: no query when none is missing
-        special_leave_reasons = dict(special_leave_reasons or {})
-        special_leave_reasons |= SpecialLeaveReason.objects.in_bulk(
-            snapshot_special_leave_reason_ids(submission) - special_leave_reasons.keys()
-        )
+        if special_leave_reasons is None:
+            special_leave_reasons = SpecialLeaveReason.objects.in_bulk(snapshot_special_leave_reason_ids(submission))
 
         timesheet_data = submission.timesheet or {}
         if 'day_entries' not in timesheet_data:
@@ -177,13 +176,6 @@ class Krm3Day(KTDay):
         schedule = timesheet_data.get('schedule', {})
 
         contracts_by_id = {contract.pk: contract for contract in contracts}
-        # fetch referenced contracts missing from the list (no query when none is missing), only among the
-        # resource's own contracts: a snapshot pointing elsewhere is corrupt and must still fail
-        contracts_by_id |= (
-            Contract.objects.filter(resource=submission.resource)
-            .select_related('base_in__country')
-            .in_bulk({entry_data['contract'] for entry_data in serialized_day_entries} - contracts_by_id.keys())
-        )
         day_entries_by_id: dict[int, DayEntry] = {}
         day_entries_by_date: dict[datetime.date, DayEntry] = {}
         for entry_data in serialized_day_entries:

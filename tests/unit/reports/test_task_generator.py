@@ -470,6 +470,27 @@ def test_report_reads_submissions_referencing_contracts_outside_the_month(admin_
 
 
 @pytest.mark.django_db
+def test_report_query_count_does_not_grow_with_submissions_referencing_contracts_outside_the_month(admin_user):
+    def add_resource_with_cross_month_submission():
+        may_contract = ContractFactory(period=(_dt('2025-01-01'), _dt('2025-06-01')))
+        june_contract = ContractFactory(resource=may_contract.resource, period=(_dt('2025-06-01'), None))
+        entries = [
+            {'id': 1000 + may_contract.pk, 'day': '2025-05-20', 'contract': may_contract.pk, 'due_hours': '8.00'},
+            {'id': 1000 + june_contract.pk, 'day': '2025-06-03', 'contract': june_contract.pk, 'due_hours': '8.00'},
+        ]
+        submission = _closed_submission(may_contract.resource, (_dt('2025-05-15'), _dt('2025-06-16')), entries)
+        TimesheetSubmission.objects.bulk_create([submission])
+
+    add_resource_with_cross_month_submission()
+    _count_report_queries(admin_user)  # warm up one-off lookups (config, calendars)
+    baseline = _count_report_queries(admin_user)
+    for _i in range(3):
+        add_resource_with_cross_month_submission()
+
+    assert _count_report_queries(admin_user) == baseline
+
+
+@pytest.mark.django_db
 def test_report_query_count_does_not_grow_with_special_leave_in_closed_submissions(admin_user):
     def add_resource_with_special_leave():
         contract = ContractFactory(period=(_dt('2020-01-01'), None))
