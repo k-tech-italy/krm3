@@ -9,18 +9,25 @@ from typing import TYPE_CHECKING, Any, Self, cast, override
 
 import tablib
 from constance import config
-from django.db.models import Prefetch
+from django.db.models import Prefetch, prefetch_related_objects
 from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange, KTDay
 
 from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TimesheetSubmission, User
 from krm3.reports.generator import Period, ReportGenerator
 from krm3.reports.queries import resources_in_period
+from krm3.reports.snapshots import (
+    LegacySnapshotDay,
+    SnapshotDay,
+    contracts_span,
+    decode_submission,
+    snapshot_special_leave_reason_ids,
+)
 from krm3.timesheet.utils import calculate_regular_hours
 from krm3.utils import i18n
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Sequence
 
     from krm3.core.models import TaskEntry
 
@@ -72,10 +79,6 @@ def _decimal(value: object) -> Decimal:
     return Decimal(str(value or 0))
 
 
-def _schedule_value(schedule: Mapping[Any, Any], raw_day: str, day: dt.date) -> Decimal:
-    return _decimal(schedule.get(raw_day, schedule.get(day)))
-
-
 def _contract_due_hours(contract: Contract, contract_day: KTDay | None) -> Decimal:
     if contract_day is None or contract_day.is_holiday:
         return Decimal(0)
@@ -99,146 +102,6 @@ class _ContractCalendarDay:
 
 
 type _CalendarDayCache = dict[tuple[int, dt.date], _ContractCalendarDay]
-
-
-def _snapshot_holiday(contracts: Sequence[Contract], day: dt.date, cache: _CalendarDayCache) -> bool:
-    contract = next((contract for contract in contracts if day in contract.period), None)
-    if contract is None:
-        return False
-    return _ContractCalendarDay.get(contract, day, cache).holiday
-
-
-def _snapshot_reasons(submissions: Iterable[TimesheetSubmission]) -> dict[int, str]:
-    reason_ids: set[int] = set()
-    for submission in submissions:
-        timesheet = submission.timesheet or {}
-        entries = timesheet.get('day_entries', timesheet.get('time_entries', []))
-        for entry in entries:
-            if entry.get('special_leave_reason') is not None:
-                reason_ids.add(int(entry['special_leave_reason']))
-    return {reason.pk: reason.title for reason in SpecialLeaveReason.objects.filter(pk__in=reason_ids)}
-
-
-def _current_snapshot_days(
-    timesheet: Mapping[str, Any],
-    reasons: Mapping[int, str],
-    contracts: Sequence[Contract],
-    calendar_cache: _CalendarDayCache,
-) -> dict[dt.date, PayslipDayData]:
-    schedule = timesheet.get('schedule', {})
-    result: dict[dt.date, PayslipDayData] = {}
-    for raw_day in timesheet.get('days', []):
-        day = dt.date.fromisoformat(str(raw_day))
-        due_hours = _schedule_value(schedule, str(raw_day), day)
-        holiday = _snapshot_holiday(contracts, day, calendar_cache)
-        result[day] = PayslipDayData(
-            due_hours=due_hours,
-            is_workday=not holiday and due_hours > 0,
-            holiday=holiday,
-            submitted=True,
-        )
-
-    for entry in timesheet.get('day_entries', []):
-        raw_day = str(entry['day'])
-        day = dt.date.fromisoformat(raw_day)
-        bank = _decimal(entry.get('bank'))
-        due_hours = _decimal(entry.get('due_hours'))
-        day_hours = _decimal(entry.get('day_hours'))
-        night_hours = _decimal(entry.get('night_hours'))
-        travel_hours = _decimal(entry.get('travel_hours'))
-        reason_id = entry.get('special_leave_reason')
-        holiday = bool(entry.get('is_holiday'))
-        result[day] = PayslipDayData(
-            bank=bank,
-            due_hours=due_hours,
-            regular_hours=calculate_regular_hours(
-                worked_hours=day_hours + night_hours + travel_hours,
-                bank=bank,
-                due_hours=due_hours,
-            ),
-            day_hours=day_hours,
-            night_hours=night_hours,
-            on_call_hours=_decimal(entry.get('on_call_hours')),
-            travel_hours=travel_hours,
-            holiday_hours=due_hours if entry.get('asked_holiday') else Decimal(0),
-            leave_hours=_decimal(entry.get('leave_hours')),
-            rest_hours=_decimal(entry.get('rest_hours')),
-            overtime_hours=_decimal(entry.get('overtime_hours')),
-            meal_vouchers=int(entry.get('meal_voucher') or 0),
-            is_workday=not holiday and due_hours > 0,
-            holiday=holiday,
-            submitted=True,
-            special_leave_hours=_decimal(entry.get('special_leave_hours')),
-            special_leave_reason=reasons.get(int(reason_id)) if reason_id is not None else None,
-            protocol_number=entry.get('protocol_number'),
-            is_sick=bool(entry.get('is_sick')),
-            sick_hours=due_hours if entry.get('is_sick') else Decimal(0),
-        )
-    return result
-
-
-def _legacy_snapshot_days(timesheet: Mapping[str, Any], reasons: Mapping[int, str]) -> dict[dt.date, PayslipDayData]:
-    schedule = timesheet.get('schedule', {})
-    entries_by_date: dict[str, list[Mapping[str, Any]]] = {}
-    for entry in timesheet.get('time_entries', []):
-        entries_by_date.setdefault(str(entry['date']), []).append(entry)
-
-    result: dict[dt.date, PayslipDayData] = {}
-    for raw_day, day_data in timesheet.get('days', {}).items():
-        day_key = str(raw_day)
-        day = dt.date.fromisoformat(day_key)
-        entries = entries_by_date.get(day_key, [])
-        bank_to = sum((_decimal(entry.get('bank_to')) for entry in entries), Decimal(0))
-        bank_from = sum((_decimal(entry.get('bank_from')) for entry in entries), Decimal(0))
-        due_hours = _schedule_value(schedule, day_key, day)
-        day_hours = sum((_decimal(entry.get('day_shift_hours')) for entry in entries), Decimal(0))
-        night_hours = sum((_decimal(entry.get('night_shift_hours')) for entry in entries), Decimal(0))
-        travel_hours = sum((_decimal(entry.get('travel_hours')) for entry in entries), Decimal(0))
-        worked_hours = day_hours + night_hours + travel_hours + max(bank_from - bank_to, Decimal(0))
-        reason_id = next(
-            (entry.get('special_leave_reason') for entry in entries if entry.get('special_leave_reason')),
-            None,
-        )
-        protocol_number = next(
-            (entry.get('protocol_number') for entry in entries if entry.get('protocol_number')),
-            None,
-        )
-        parsed_sick_hours = [_decimal(entry.get('sick_hours')) for entry in entries]
-        holiday = bool(day_data.get('hol'))
-        result[day] = PayslipDayData(
-            bank=bank_to - bank_from,
-            due_hours=due_hours,
-            regular_hours=min(worked_hours, due_hours),
-            day_hours=day_hours,
-            night_hours=night_hours,
-            on_call_hours=sum((_decimal(entry.get('on_call_hours')) for entry in entries), Decimal(0)),
-            travel_hours=travel_hours,
-            holiday_hours=sum((_decimal(entry.get('holiday_hours')) for entry in entries), Decimal(0)),
-            leave_hours=sum((_decimal(entry.get('leave_hours')) for entry in entries), Decimal(0)),
-            rest_hours=sum((_decimal(entry.get('rest_hours')) for entry in entries), Decimal(0)),
-            overtime_hours=_decimal(day_data.get('overtime')),
-            meal_vouchers=int(day_data.get('meal_voucher') or 0),
-            is_workday=not bool(day_data.get('nwd')) and due_hours > 0,
-            holiday=holiday,
-            submitted=True,
-            special_leave_hours=sum((_decimal(entry.get('special_leave_hours')) for entry in entries), Decimal(0)),
-            special_leave_reason=reasons.get(int(reason_id)) if reason_id is not None else None,
-            protocol_number=protocol_number,
-            is_sick=any(value > 0 for value in parsed_sick_hours),
-            sick_hours=sum(parsed_sick_hours, Decimal(0)),
-        )
-    return result
-
-
-def _snapshot_days(
-    timesheet: Mapping[str, Any],
-    reasons: Mapping[int, str],
-    contracts: Sequence[Contract],
-    calendar_cache: _CalendarDayCache,
-) -> dict[dt.date, PayslipDayData]:
-    if 'day_entries' in timesheet:
-        return _current_snapshot_days(timesheet, reasons, contracts, calendar_cache)
-    return _legacy_snapshot_days(timesheet, reasons)
 
 
 def _export_value(day: PayslipDayData, key: str) -> Decimal | int | None:
@@ -376,6 +239,73 @@ class PayslipDayData:
             raise ValueError(_('Date outside contract period'))
         due_hours = _contract_due_hours(contract, calendar_day.contract_day)
         return cls(due_hours=due_hours, is_workday=due_hours > 0, holiday=calendar_day.holiday)
+
+    @classmethod
+    def from_snapshot(cls, day: SnapshotDay | LegacySnapshotDay) -> Self:
+        """Return the values of a day as a closed submission's snapshot recorded them."""
+        if isinstance(day, LegacySnapshotDay):
+            return cls._from_legacy_snapshot(day)
+        entry = day.day_entry
+        if entry is None:
+            return cls(
+                due_hours=day.due_hours,
+                is_workday=not day.is_holiday and day.due_hours > 0,
+                holiday=day.is_holiday,
+                submitted=True,
+            )
+        bank = Decimal(entry.bank)
+        due_hours = Decimal(entry.due_hours)
+        return cls(
+            bank=bank,
+            due_hours=due_hours,
+            regular_hours=calculate_regular_hours(
+                worked_hours=entry.day_hours + entry.night_hours + entry.travel_hours,
+                bank=bank,
+                due_hours=due_hours,
+            ),
+            day_hours=entry.day_hours,
+            night_hours=entry.night_hours,
+            on_call_hours=entry.on_call_hours,
+            travel_hours=entry.travel_hours,
+            holiday_hours=due_hours if entry.asked_holiday else Decimal(0),
+            leave_hours=entry.leave_hours,
+            rest_hours=entry.rest_hours,
+            overtime_hours=entry.overtime_hours,
+            meal_vouchers=day.meal_vouchers,
+            is_workday=not entry.is_holiday and due_hours > 0,
+            holiday=entry.is_holiday,
+            submitted=True,
+            special_leave_hours=entry.special_leave_hours,
+            special_leave_reason=entry.special_leave_reason.title if entry.special_leave_reason else None,
+            protocol_number=entry.protocol_number,
+            is_sick=entry.is_sick,
+            sick_hours=due_hours if entry.is_sick else Decimal(0),
+        )
+
+    @classmethod
+    def _from_legacy_snapshot(cls, day: LegacySnapshotDay) -> Self:
+        return cls(
+            bank=day.bank,
+            due_hours=day.due_hours,
+            regular_hours=day.regular_hours,
+            day_hours=day.day_shift_hours,
+            night_hours=day.night_shift_hours,
+            on_call_hours=day.on_call_hours,
+            travel_hours=day.travel_hours,
+            holiday_hours=day.holiday_hours,
+            leave_hours=day.leave_hours,
+            rest_hours=day.rest_hours,
+            overtime_hours=day.overtime_hours,
+            meal_vouchers=day.meal_vouchers,
+            is_workday=day.is_workday and day.due_hours > 0,
+            holiday=day.is_holiday,
+            submitted=True,
+            special_leave_hours=day.special_leave_hours,
+            special_leave_reason=day.special_leave_reason.title if day.special_leave_reason else None,
+            protocol_number=day.protocol_number,
+            is_sick=day.is_sick,
+            sick_hours=day.sick_hours,
+        )
 
 
 @dataclass(frozen=True)
@@ -515,10 +445,6 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
             tasks=False,
             project_id=None,
         ).order_by('last_name', 'first_name')
-        contracts = (
-            Contract.objects.filter(period__overlap=period).order_by('period').select_related('base_in__country')
-        )
-
         if user.has_any_perm('core.manage_any_timesheet', 'core.view_any_timesheet'):
             resources = resources.filter(
                 contract__period__overlap=period,
@@ -528,11 +454,26 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
             resources = resources.filter(user=user)
 
         submissions = TimesheetSubmission.objects.get_closed_in_period(self.period_start, last_day, resources)
-        resources = resources.prefetch_related(
-            Prefetch('contract_set', queryset=contracts),
-            'dayentry_set__special_leave_reason',
-            'dayentry_set__taskentry_set',
-            Prefetch('timesheetsubmission_set', queryset=submissions.order_by('period')),
+        resources = list(
+            resources.prefetch_related(
+                'dayentry_set__special_leave_reason',
+                'dayentry_set__taskentry_set',
+                Prefetch('timesheetsubmission_set', queryset=submissions.order_by('period')),
+            )
+        )
+        all_submissions = [
+            submission for resource in resources for submission in resource.timesheetsubmission_set.all()
+        ]
+        # snapshots refer to the contracts of their whole period, which may extend beyond the month
+        contracts = (
+            Contract.objects.active_between(*contracts_span(self.period_start, last_day, all_submissions))
+            .order_by('period')
+            .select_related('base_in__country')
+        )
+        prefetch_related_objects(resources, Prefetch('contract_set', queryset=contracts))
+        # one query for every special leave reason the snapshots reference, instead of one per resource
+        special_leave_reasons = SpecialLeaveReason.objects.in_bulk(
+            {reason_id for submission in all_submissions for reason_id in snapshot_special_leave_reason_ids(submission)}
         )
 
         result: PayslipRawData = []
@@ -543,12 +484,12 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
             task_entries = {entry.day: list(entry.taskentry_set.all()) for entry in entries.values()}
             resource_contracts = list(resource.contract_set.all())
             resource_submissions = list(resource.timesheetsubmission_set.all())
-            reasons = _snapshot_reasons(resource_submissions)
             snapshots: dict[dt.date, PayslipDayData] = {}
             for submission in resource_submissions:
-                snapshots.update(
-                    _snapshot_days(submission.timesheet or {}, reasons, resource_contracts, calendar_cache)
-                )
+                for snapshot_day in decode_submission(
+                    submission, contracts=resource_contracts, special_leave_reasons=special_leave_reasons
+                ):
+                    snapshots[snapshot_day.date] = PayslipDayData.from_snapshot(snapshot_day)
 
             days = []
             for day in self.dates():

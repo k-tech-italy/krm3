@@ -26,7 +26,14 @@ from krm3.core.models import (
     User,
 )
 from krm3.reports.generator import Period, ReportGenerator
-from krm3.timesheet.rules import Krm3Day, snapshot_special_leave_reason_ids
+from krm3.reports.snapshots import (
+    LegacySnapshotDay,
+    SnapshotDay,
+    contracts_span,
+    decode_submission,
+    snapshot_special_leave_reason_ids,
+)
+from krm3.timesheet.rules import Krm3Day
 from krm3.utils import i18n
 from krm3.utils.numbers import normal, safe_dec
 
@@ -256,9 +263,13 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
             'period'
         )
         prefetch_related_objects(resources, Prefetch('timesheetsubmission_set', queryset=submissions))
+        all_submissions = [
+            submission for db_resource in resources for submission in db_resource.timesheetsubmission_set.all()
+        ]
+        # snapshots refer to the contracts of their whole period, which may extend beyond the month;
         # `prefetch_related_objects` limits the contracts to `resources` itself
         contracts = (
-            Contract.objects.active_between(*self._contracts_span(resources, last_day))
+            Contract.objects.active_between(*contracts_span(self.period_start, last_day, all_submissions))
             # `Contract.calendar_code` reads the city and country of every contract
             .select_related('base_in__country')
             .order_by('period')
@@ -278,32 +289,12 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         task_entries = self._get_task_entries(resource_ids, last_day)
         # one query for every special leave reason the snapshots reference, instead of one per submission
         special_leave_reasons = SpecialLeaveReason.objects.in_bulk(
-            {
-                reason_id
-                for db_resource in resources
-                for submission in db_resource.timesheetsubmission_set.all()
-                for reason_id in snapshot_special_leave_reason_ids(submission)
-            }
+            {reason_id for submission in all_submissions for reason_id in snapshot_special_leave_reason_ids(submission)}
         )
         return [
             self._collect_resource(db_resource, tasks_by_resource, task_entries, special_leave_reasons)
             for db_resource in resources
         ]
-
-    def _contracts_span(self, resources: Sequence[Resource], last_day: dt.date) -> tuple[dt.date, dt.date | None]:
-        """Return the first and last day (`None` if open-ended) of the contracts the report needs.
-
-        The snapshot of a closed submission refers to the contracts of its whole period, which may extend beyond
-        the report month: they are loaded with the others, so decoding the snapshots runs no queries.
-        """
-        start, end = self.period_start, last_day
-        for db_resource in resources:
-            for submission in db_resource.timesheetsubmission_set.all():
-                start = min(start, submission.period.lower)
-                if end is not None:
-                    upper = submission.period.upper
-                    end = None if upper is None else max(end, upper - dt.timedelta(days=1))
-        return start, end
 
     @staticmethod
     def _get_resources(
@@ -366,9 +357,14 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         days = []
         for day in self.dates():
             day_task_entries = task_entries.get((db_resource.pk, day), [])
-            krm_day = snapshots.get(day)
-            if krm_day is None:
-                krm_day = self._get_live_day(db_resource, day, contracts, entries.get(day), day_task_entries)
+            match snapshots.get(day):
+                case LegacySnapshotDay() as legacy_day:
+                    days.append(self._build_legacy_day(legacy_day, day_task_entries, selected_task_ids))
+                    continue
+                case SnapshotDay() as snapshot_day:
+                    krm_day = self._get_snapshot_day(db_resource, snapshot_day)
+                case None:
+                    krm_day = self._get_live_day(db_resource, day, contracts, entries.get(day), day_task_entries)
             days.append(self._build_day(krm_day, day_task_entries, selected_task_ids))
         return TaskReportResourceData(db_resource, resource_tasks, tuple(days))
 
@@ -377,22 +373,53 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         resource: Resource,
         contracts: list[Contract],
         special_leave_reasons: dict[int, SpecialLeaveReason],
-    ) -> dict[dt.date, Krm3Day]:
-        snapshots: dict[dt.date, Krm3Day] = {}
+    ) -> dict[dt.date, SnapshotDay | LegacySnapshotDay]:
+        snapshots: dict[dt.date, SnapshotDay | LegacySnapshotDay] = {}
         for submission in resource.timesheetsubmission_set.all():
-            for snapshot_day in Krm3Day.from_submission(
+            for snapshot_day in decode_submission(
                 submission, contracts=contracts, special_leave_reasons=special_leave_reasons
             ):
                 if self.period_start <= snapshot_day.date < self.period_end:
                     snapshots[snapshot_day.date] = snapshot_day
         return snapshots
 
+    @staticmethod
+    def _get_snapshot_day(resource: Resource, snapshot_day: SnapshotDay) -> Krm3Day:
+        krm_day = Krm3Day(snapshot_day.date)
+        krm_day.submitted = True
+        krm_day.resource = resource
+        krm_day.contract = snapshot_day.contract
+        krm_day.holiday = snapshot_day.is_holiday
+        krm_day.data_due_hours = snapshot_day.due_hours
+        krm_day.nwd = snapshot_day.contract is None or snapshot_day.is_holiday or snapshot_day.due_hours == 0
+        krm_day.apply(snapshot_day.day_entry, list(snapshot_day.task_entries))
+        return krm_day
+
+    def _build_legacy_day(
+        self, legacy_day: LegacySnapshotDay, task_entries: list[TaskEntry], selected_task_ids: set[int]
+    ) -> TaskReportDay:
+        """Build a day from a legacy snapshot: its figures are final, so they are shown as stored."""
+        task_hours, night_shift_hours, travel_hours = self._get_task_hours(task_entries, selected_task_ids)
+        return TaskReportDay(
+            date=legacy_day.date,
+            is_workday=legacy_day.is_workday,
+            scheduled_hours=self._scheduled_hours(legacy_day.contract, legacy_day.date),
+            task_hours=task_hours,
+            night_shift_hours=night_shift_hours,
+            on_call_hours=legacy_day.on_call_hours,
+            travel_hours=travel_hours,
+            holiday_hours=legacy_day.holiday_hours,
+            sick_hours=legacy_day.sick_hours,
+            leave_hours=legacy_day.leave_hours,
+            special_leave_hours=legacy_day.special_leave_hours,
+        )
+
     def _build_day(self, krm_day: Krm3Day, task_entries: list[TaskEntry], selected_task_ids: set[int]) -> TaskReportDay:
         task_hours, night_shift_hours, travel_hours = self._get_task_hours(task_entries, selected_task_ids)
         return TaskReportDay(
             date=krm_day.date,
             is_workday=not krm_day.nwd,
-            scheduled_hours=self._min_working_hours(krm_day),
+            scheduled_hours=self._scheduled_hours(krm_day.contract, krm_day.date),
             task_hours=task_hours,
             night_shift_hours=night_shift_hours,
             on_call_hours=safe_dec(krm_day.data_on_call),
@@ -424,7 +451,7 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
             if contract_day is not None
             else KTDay(krm_day, cal_country_code=str(settings.HOLIDAYS_CALENDAR)).is_holiday
         )
-        minimum_hours = self._min_working_hours(krm_day)
+        minimum_hours = self._scheduled_hours(krm_day.contract, krm_day.date)
         krm_day.nwd = krm_day.contract is None or krm_day.holiday or minimum_hours == 0
         if not krm_day.nwd:
             krm_day.data_due_hours = minimum_hours
@@ -453,10 +480,9 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
     def _process(self, raw_data: TaskReportRawData) -> TaskReportDatabook:
         return TaskReportDatabook(raw_data, tasks_only=self.tasks_only)
 
-    def _min_working_hours(self, krm_day: Krm3Day) -> Decimal:
+    def _scheduled_hours(self, contract: Contract | None, day: dt.date) -> Decimal:
         """Return the scheduled hours for the day, ignoring whether it is a workday."""
         # not `Contract.work_schedule`: it reads the default schedule from constance once per contract
-        contract = krm_day.contract
         schedule = contract.working_schedule if contract and contract.working_schedule else self.default_schedule
         # schedules are JSON, so hours may be floats: go through `str` to keep e.g. 7.6 exact
-        return Decimal(str(schedule[krm_day.day_of_week_short.lower()]))
+        return Decimal(str(schedule[day.strftime('%a').lower()]))

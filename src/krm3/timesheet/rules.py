@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -10,8 +9,8 @@ from ktcalendars import KTDay
 from krm3.utils.numbers import safe_dec
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping
-    from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TaskEntry, TimesheetSubmission
+    from collections.abc import Iterable
+    from krm3.core.models import Contract, DayEntry, Resource, TaskEntry
     from ktcalendars.types import KTDayType
 
 te_calc_map = {
@@ -29,20 +28,6 @@ te_calc_map = {
     'rest_hours': 'rest',
     'sick_hours': 'sick',
 }
-
-
-_decimal_value = lambda value: Decimal(str(value or 0))
-
-
-def snapshot_special_leave_reason_ids(submission: TimesheetSubmission) -> set[int]:
-    """Return the ids of the special leave reasons referenced by a submission's snapshot, in either format."""
-    timesheet_data = submission.timesheet or {}
-    entries = timesheet_data.get('day_entries', timesheet_data.get('time_entries', []))
-    return {entry['special_leave_reason'] for entry in entries if entry.get('special_leave_reason') is not None}
-
-
-def _total(field: str, day_entries: list[dict]) -> Decimal:
-    return sum((_decimal_value(entry.get(field)) for entry in day_entries), start=Decimal(0))
 
 
 class Krm3Day(KTDay):
@@ -130,190 +115,6 @@ class Krm3Day(KTDay):
             due_hours=due_hours,
         )
         self.data_regular_hours = value_or_none(regular_hours)
-
-    @classmethod
-    def from_submission(
-        cls,
-        submission: TimesheetSubmission,
-        *,
-        contracts: Iterable[Contract] | None = None,
-        special_leave_reasons: Mapping[int, SpecialLeaveReason] | None = None,
-    ) -> Iterator:
-        """Convert the timesheet data from a `TimesheetSubmission`.
-
-        :param submission: the `TimesheetSubmission` to convert
-        :param contracts: the resource's contracts ordered by period, when the caller has already loaded them
-            (ideally with `base_in__country`), so decoding runs no queries. They must include every contract
-            the submission's day entries refer to: a missing one is corrupt data and raises `KeyError`. Days
-            without an entry and not covered by any of them are treated as having no contract.
-            When `None`, the contracts overlapping the submission's period are queried.
-        :param special_leave_reasons: special leave reasons by id, when the caller has already loaded them (see
-            `snapshot_special_leave_reason_ids`); referenced reasons missing from the mapping are left empty.
-            When `None`, the reasons the snapshot refers to are queried.
-        :return: a lazy sequence of `Krm3Day`s covering the submission's time period
-        """
-        from krm3.core.models import Contract, DayEntry, SpecialLeaveReason, TaskEntry  # noqa: PLC0415
-
-        if contracts is None:
-            contracts = (
-                Contract.objects.filter(resource=submission.resource, period__overlap=submission.period)
-                # `Contract.calendar_code` reads the city and country of every contract
-                .select_related('base_in__country')
-                .order_by('period')
-            )
-        contracts = list(contracts)
-        if special_leave_reasons is None:
-            special_leave_reasons = SpecialLeaveReason.objects.in_bulk(snapshot_special_leave_reason_ids(submission))
-
-        timesheet_data = submission.timesheet or {}
-        if 'day_entries' not in timesheet_data:
-            yield from cls._from_legacy_submission(submission, contracts, special_leave_reasons)
-            return
-
-        serialized_day_entries = timesheet_data.get('day_entries', [])
-        serialized_task_entries = timesheet_data.get('task_entries', [])
-        serialized_days = timesheet_data.get('days', [])
-        schedule = timesheet_data.get('schedule', {})
-
-        contracts_by_id = {contract.pk: contract for contract in contracts}
-        day_entries_by_id: dict[int, DayEntry] = {}
-        day_entries_by_date: dict[datetime.date, DayEntry] = {}
-        for entry_data in serialized_day_entries:
-            entry_date = datetime.date.fromisoformat(entry_data['day'])
-            day_entry = DayEntry(
-                id=entry_data['id'],
-                day=entry_date,
-                resource=submission.resource,
-                contract=contracts_by_id[entry_data['contract']],
-                bank=_decimal_value(entry_data.get('bank')),
-                due_hours=_decimal_value(entry_data.get('due_hours')),
-                travel_hours=_decimal_value(entry_data.get('travel_hours')),
-                day_hours=_decimal_value(entry_data.get('day_hours')),
-                night_hours=_decimal_value(entry_data.get('night_hours')),
-                on_call_hours=_decimal_value(entry_data.get('on_call_hours')),
-                is_holiday=bool(entry_data.get('is_holiday')),
-                asked_holiday=bool(entry_data.get('asked_holiday')),
-                leave_hours=_decimal_value(entry_data.get('leave_hours')),
-                special_leave_hours=_decimal_value(entry_data.get('special_leave_hours')),
-                special_leave_reason=special_leave_reasons.get(entry_data.get('special_leave_reason')),
-                protocol_number=entry_data.get('protocol_number'),
-                is_sick=bool(entry_data.get('is_sick')),
-                rest_hours=_decimal_value(entry_data.get('rest_hours')),
-                overtime_hours=_decimal_value(entry_data.get('overtime_hours')),
-                meal_voucher_threshold=int(entry_data.get('meal_voucher_threshold') or 0),
-            )
-            day_entries_by_id[entry_data['id']] = day_entry
-            day_entries_by_date[entry_date] = day_entry
-
-        task_entries_by_day_entry_id: dict[int, list[TaskEntry]] = {}
-        for entry_data in serialized_task_entries:
-            day_entry_id = entry_data['day_entry']
-            day_entry = day_entries_by_id.get(day_entry_id)
-            if day_entry is None:
-                continue
-            task_entry = TaskEntry(
-                id=entry_data['id'],
-                day_entry=day_entry,
-                task_id=entry_data['task'],
-                day_shift_hours=_decimal_value(entry_data.get('day_shift_hours')),
-                night_shift_hours=_decimal_value(entry_data.get('night_shift_hours')),
-                on_call_hours=_decimal_value(entry_data.get('on_call_hours')),
-                travel_hours=_decimal_value(entry_data.get('travel_hours')),
-                comment=entry_data.get('comment'),
-                metadata=entry_data.get('metadata'),
-            )
-            task_entries_by_day_entry_id.setdefault(day_entry_id, []).append(task_entry)
-
-        for serialized_day in serialized_days:
-            day_date = datetime.date.fromisoformat(serialized_day)
-            day_entry = day_entries_by_date.get(day_date)
-            contract = (
-                day_entry.contract
-                if day_entry is not None
-                else next((candidate for candidate in contracts if day_date in candidate.period), None)
-            )
-            contract_day = contract.get_ktday(day_date, silent=True) if contract is not None else None
-
-            day = cls(day=day_date)
-            day.submitted = True
-            day.resource = submission.resource
-            day.contract = contract
-            day.holiday = (
-                day_entry.is_holiday if day_entry is not None else bool(contract_day and contract_day.is_holiday)
-            )
-            day.data_due_hours = (
-                day_entry.due_hours if day_entry is not None else _decimal_value(schedule.get(serialized_day))
-            )
-            day.nwd = contract is None or day.holiday or day.data_due_hours == 0
-            task_entries = task_entries_by_day_entry_id.get(day_entry.pk, []) if day_entry is not None else []
-            day.apply(day_entry, task_entries)
-            yield day
-
-    @classmethod
-    def _from_legacy_submission(
-        cls,
-        submission: TimesheetSubmission,
-        contracts: list[Contract],
-        special_leave_reasons: Mapping[int, SpecialLeaveReason],
-    ) -> Iterator:
-        """Convert a submission saved before DayEntry and TaskEntry were introduced."""
-        timesheet_data = submission.timesheet or {}
-        serialized_days = timesheet_data.get('days', {})
-        serialized_entries = timesheet_data.get('time_entries', [])
-        schedule = timesheet_data.get('schedule', {})
-
-        entries_by_date: dict[str, list[dict]] = {}
-        for entry_data in serialized_entries:
-            entries_by_date.setdefault(entry_data['date'], []).append(entry_data)
-
-        for serialized_day, day_data in serialized_days.items():
-            day_date = datetime.date.fromisoformat(serialized_day)
-            contract = next((candidate for candidate in contracts if day_date in candidate.period), None)
-            day_entries = entries_by_date.get(serialized_day, [])
-
-            bank_to = _total('bank_to', day_entries)
-            bank_from = _total('bank_from', day_entries)
-            bank = bank_to - bank_from
-            due_hours = _decimal_value(schedule.get(serialized_day))
-            task_hours = (
-                _total('day_shift_hours', day_entries)
-                + _total('night_shift_hours', day_entries)
-                + _total('travel_hours', day_entries)
-            )
-            worked_hours = task_hours + max(bank_from - bank_to, Decimal(0))
-            special_leave_reason_id = next(
-                (entry.get('special_leave_reason') for entry in day_entries if entry.get('special_leave_reason')), None
-            )
-
-            day = cls(day=day_date)
-            day.submitted = True
-            day.resource = submission.resource
-            day.contract = contract
-            day.holiday = bool(day_data.get('hol'))
-            day.nwd = bool(day_data.get('nwd'))
-            day.data_due_hours = due_hours
-            day.data_bank = bank or None
-            day.data_bank_to = bank_to or None
-            day.data_bank_from = bank_from or None
-            day.data_day_shift = _total('day_shift_hours', day_entries) or None
-            day.data_night_shift = _total('night_shift_hours', day_entries) or None
-            day.data_on_call = _total('on_call_hours', day_entries) or None
-            day.data_travel = _total('travel_hours', day_entries) or None
-            day.data_holiday = _total('holiday_hours', day_entries) or None
-            day.data_leave = _total('leave_hours', day_entries) or None
-            day.data_special_leave_hours = _total('special_leave_hours', day_entries) or None
-            day.data_special_leave_reason = special_leave_reasons.get(special_leave_reason_id)
-            day.data_protocol_number = next(
-                (entry.get('protocol_number') for entry in day_entries if entry.get('protocol_number')), None
-            )
-            day.data_rest = _total('rest_hours', day_entries) or None
-            day.data_sick = _total('sick_hours', day_entries) or None
-            day.data_overtime = _decimal_value(day_data.get('overtime')) or None
-            day.data_meal_voucher = _decimal_value(day_data.get('meal_voucher')) or None
-            regular_hours = min(worked_hours, due_hours)
-            day.data_regular_hours = regular_hours or None
-            day.has_data = bool(day_entries)
-            yield day
 
 
 class TimesheetRule:
