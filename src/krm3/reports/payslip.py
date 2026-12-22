@@ -11,9 +11,10 @@ import tablib
 from constance import config
 from django.db.models import Prefetch, prefetch_related_objects
 from django.utils.translation import gettext_lazy as _
-from ktcalendars import KTDateRange, KTDay
+from ktcalendars import KTDateRange
 
 from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TimesheetSubmission, User
+from krm3.reports.days import ContractDay, TaskHours, absences, contract_day, task_hours
 from krm3.reports.generator import Period, ReportGenerator
 from krm3.reports.queries import resources_in_period
 from krm3.reports.snapshots import (
@@ -25,6 +26,7 @@ from krm3.reports.snapshots import (
 )
 from krm3.timesheet.utils import calculate_regular_hours
 from krm3.utils import i18n
+from krm3.utils.numbers import safe_dec as decimal_or_zero
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -75,33 +77,8 @@ EXPORT_FIELD_MAP: dict[str, str] = {
 }
 
 
-def _decimal(value: object) -> Decimal:
-    return Decimal(str(value or 0))
-
-
-def _contract_due_hours(contract: Contract, contract_day: KTDay | None) -> Decimal:
-    if contract_day is None or contract_day.is_holiday:
-        return Decimal(0)
-    return _decimal(contract.work_schedule[contract_day.day_of_week_short.casefold()])
-
-
-@dataclass(frozen=True)
-class _ContractCalendarDay:
-    contract_day: KTDay | None
-
-    @classmethod
-    def get(cls, contract: Contract, day: dt.date, cache: _CalendarDayCache) -> Self:
-        key = (contract.pk, day)
-        if key not in cache:
-            cache[key] = cls(contract_day=contract.get_ktday(day, silent=True))
-        return cache[key]
-
-    @property
-    def holiday(self) -> bool:
-        return bool(self.contract_day and self.contract_day.is_holiday)
-
-
-type _CalendarDayCache = dict[tuple[int, dt.date], _ContractCalendarDay]
+def _configured_schedule() -> dict[str, Any]:
+    return json.loads(config.DEFAULT_RESOURCE_SCHEDULE)
 
 
 def _export_value(day: PayslipDayData, key: str) -> Decimal | int | None:
@@ -174,71 +151,99 @@ class PayslipDayData:
         task_entries: Iterable[TaskEntry] = (),
         contract: Contract | None = None,
         *,
-        calendar_day: _ContractCalendarDay | None = None,
+        planned: ContractDay | None = None,
     ) -> Self:
+        """Return the values of a day entry.
+
+        :param planned: the day as the contract plans it; computed from `contract`, or the entry's, when omitted.
+        """
         if entry is None:
             return cls()
 
         tasks = tuple(task_entries)
-        bank = Decimal(entry.bank)
-        contract = contract if contract is not None else entry.contract
-        if calendar_day is None and contract is not None:
-            calendar_day = _ContractCalendarDay(contract_day=contract.get_ktday(entry.day, silent=True))
-        contract_day = calendar_day.contract_day if calendar_day is not None else None
-        contract_due_hours = _contract_due_hours(contract, contract_day) if contract is not None else Decimal(0)
+        if planned is None:
+            planned = contract_day(
+                [contract if contract is not None else entry.contract],
+                entry.day,
+                default_schedule=_configured_schedule,
+            )
         due_hours = Decimal(entry.due_hours)
+        # payslip rule: an entry without due hours takes the contract's, unless it is a holiday
         if not due_hours and not entry.is_holiday:
-            due_hours = contract_due_hours
-
-        def hours(task_attr: str, entry_value: Any) -> Decimal:
-            if tasks:
-                return sum((Decimal(getattr(task, task_attr)) for task in tasks), Decimal(0))
-            return Decimal(entry_value)
-
-        day_hours = hours('day_shift_hours', entry.day_hours)
-        night_hours = hours('night_shift_hours', entry.night_hours)
-        on_call_hours = hours('on_call_hours', entry.on_call_hours)
-        travel_hours = hours('travel_hours', entry.travel_hours)
-
-        return cls(
-            bank=bank,
+            due_hours = planned.contract_due_hours
+        # payslip rule: without task entries, the hours stored on the day entry
+        hours = (
+            task_hours(tasks)
+            if tasks
+            else TaskHours(
+                day_shift=decimal_or_zero(entry.day_hours),
+                night_shift=decimal_or_zero(entry.night_hours),
+                on_call=decimal_or_zero(entry.on_call_hours),
+                travel=decimal_or_zero(entry.travel_hours),
+            )
+        )
+        bank = Decimal(entry.bank)
+        return cls._from_figures(
+            entry,
             due_hours=due_hours,
-            regular_hours=calculate_regular_hours(
-                worked_hours=day_hours + night_hours + travel_hours,
-                bank=bank,
-                due_hours=due_hours,
-            ),
-            day_hours=day_hours,
-            night_hours=night_hours,
-            on_call_hours=on_call_hours,
-            travel_hours=travel_hours,
-            holiday_hours=due_hours if entry.asked_holiday else Decimal(0),
-            leave_hours=Decimal(entry.leave_hours),
-            rest_hours=Decimal(entry.rest_hours),
-            overtime_hours=Decimal(entry.overtime_hours),
+            hours=hours,
+            bank=bank,
             meal_vouchers=entry.meal_voucher,
-            is_workday=not entry.is_holiday and contract_due_hours > 0,
+            # payslip rule: the entry's holiday flag and the contract's due hours make a workday
+            is_workday=not entry.is_holiday and planned.contract_due_hours > 0,
             submitted=entry.closed,
-            holiday=entry.is_holiday,
-            special_leave_hours=Decimal(entry.special_leave_hours),
-            special_leave_reason=entry.special_leave_reason.title if entry.special_leave_reason else None,
-            protocol_number=entry.protocol_number,
-            is_sick=entry.is_sick,
-            sick_hours=due_hours if entry.is_sick else Decimal(0),
         )
 
     @classmethod
-    def from_contract(
-        cls, contract: Contract | None, day: dt.date, *, calendar_day: _ContractCalendarDay | None = None
+    def _from_figures(  # noqa: PLR0913 -- each argument is set differently by live and snapshot days
+        cls,
+        entry: DayEntry,
+        *,
+        due_hours: Decimal,
+        hours: TaskHours,
+        bank: Decimal,
+        meal_vouchers: int,
+        is_workday: bool,
+        submitted: bool,
     ) -> Self:
+        absent = absences(entry, due_hours)
+        return cls(
+            bank=bank,
+            due_hours=due_hours,
+            regular_hours=calculate_regular_hours(worked_hours=hours.worked, bank=bank, due_hours=due_hours),
+            day_hours=hours.day_shift,
+            night_hours=hours.night_shift,
+            on_call_hours=hours.on_call,
+            travel_hours=hours.travel,
+            holiday_hours=absent.holiday_hours,
+            leave_hours=absent.leave_hours,
+            rest_hours=absent.rest_hours,
+            overtime_hours=Decimal(entry.overtime_hours),
+            meal_vouchers=meal_vouchers,
+            is_workday=is_workday,
+            submitted=submitted,
+            holiday=entry.is_holiday,
+            special_leave_hours=absent.special_leave_hours,
+            special_leave_reason=absent.special_leave_reason.title if absent.special_leave_reason else None,
+            protocol_number=absent.protocol_number,
+            is_sick=entry.is_sick,
+            sick_hours=absent.sick_hours,
+        )
+
+    @classmethod
+    def from_contract(cls, contract: Contract | None, day: dt.date, *, planned: ContractDay | None = None) -> Self:
+        """Return the values of a day without entries, as the contract plans it.
+
+        :param planned: the day as the contract plans it; computed from `contract` when omitted.
+        """
         if contract is None:
             return cls()
-        if calendar_day is None:
-            calendar_day = _ContractCalendarDay(contract_day=contract.get_ktday(day, silent=True))
-        if calendar_day.contract_day is None:
-            raise ValueError(_('Date outside contract period'))
-        due_hours = _contract_due_hours(contract, calendar_day.contract_day)
-        return cls(due_hours=due_hours, is_workday=due_hours > 0, holiday=calendar_day.holiday)
+        if planned is None:
+            if day not in contract.period:
+                raise ValueError(_('Date outside contract period'))
+            planned = contract_day([contract], day, default_schedule=_configured_schedule)
+        due_hours = planned.contract_due_hours
+        return cls(due_hours=due_hours, is_workday=due_hours > 0, holiday=planned.is_holiday)
 
     @classmethod
     def from_snapshot(cls, day: SnapshotDay | LegacySnapshotDay) -> Self:
@@ -253,33 +258,22 @@ class PayslipDayData:
                 holiday=day.is_holiday,
                 submitted=True,
             )
-        bank = Decimal(entry.bank)
         due_hours = Decimal(entry.due_hours)
-        return cls(
-            bank=bank,
+        return cls._from_figures(
+            entry,
             due_hours=due_hours,
-            regular_hours=calculate_regular_hours(
-                worked_hours=entry.day_hours + entry.night_hours + entry.travel_hours,
-                bank=bank,
-                due_hours=due_hours,
+            # snapshots keep the totals stored on the day entry
+            hours=TaskHours(
+                day_shift=entry.day_hours,
+                night_shift=entry.night_hours,
+                on_call=entry.on_call_hours,
+                travel=entry.travel_hours,
             ),
-            day_hours=entry.day_hours,
-            night_hours=entry.night_hours,
-            on_call_hours=entry.on_call_hours,
-            travel_hours=entry.travel_hours,
-            holiday_hours=due_hours if entry.asked_holiday else Decimal(0),
-            leave_hours=entry.leave_hours,
-            rest_hours=entry.rest_hours,
-            overtime_hours=entry.overtime_hours,
+            bank=Decimal(entry.bank),
             meal_vouchers=day.meal_vouchers,
+            # payslip rule: the entry's holiday flag and its own due hours make a submitted workday
             is_workday=not entry.is_holiday and due_hours > 0,
-            holiday=entry.is_holiday,
             submitted=True,
-            special_leave_hours=entry.special_leave_hours,
-            special_leave_reason=entry.special_leave_reason.title if entry.special_leave_reason else None,
-            protocol_number=entry.protocol_number,
-            is_sick=entry.is_sick,
-            sick_hours=due_hours if entry.is_sick else Decimal(0),
         )
 
     @classmethod
@@ -434,6 +428,9 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
         """Parse the configured default schedule once, and only if a contract needs it."""
         return json.loads(config.DEFAULT_RESOURCE_SCHEDULE)
 
+    def _default_schedule(self) -> dict[str, Any]:
+        return self.default_schedule
+
     @override
     def _collect(self) -> PayslipRawData:
         user, contract_types = self.user, self.contract_types
@@ -477,7 +474,6 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
         )
 
         result: PayslipRawData = []
-        calendar_cache: _CalendarDayCache = {}
         for index, resource in enumerate(resources, start=1):
             resource = cast('PreparedResource', resource)
             entries = {entry.day: entry for entry in resource.dayentry_set.all()}
@@ -494,16 +490,16 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
             days = []
             for day in self.dates():
                 entry = entries.get(day)
-                contract = next((contract for contract in resource_contracts if day in contract.period), None)
-                if contract is not None:
-                    contract.working_schedule = contract.working_schedule or self.default_schedule
-                calendar_day = _ContractCalendarDay.get(contract, day, calendar_cache) if contract else None
+                planned = contract_day(resource_contracts, day, default_schedule=self._default_schedule)
                 if entry is not None:
                     values = PayslipDayData.from_entry(
-                        entry, task_entries.get(day, ()), contract=contract, calendar_day=calendar_day
+                        entry,
+                        task_entries.get(day, ()),
+                        # without a covering contract, the entry's own decides
+                        planned=planned if planned.contract is not None else None,
                     )
                 else:
-                    values = PayslipDayData.from_contract(contract, day, calendar_day=calendar_day)
+                    values = PayslipDayData.from_contract(planned.contract, day, planned=planned)
                 days.append(PayslipDay(date=day, live=values, persisted=entry is not None, snapshot=snapshots.get(day)))
             result.append(PayslipResourceData(index=index, resource=resource, days=tuple(days)))
         return result

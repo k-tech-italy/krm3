@@ -2,7 +2,7 @@ import datetime
 import json
 from decimal import Decimal as D  # noqa: N817
 from functools import cached_property
-from typing import TYPE_CHECKING, Iterable, Self
+from typing import TYPE_CHECKING, Iterable, Literal, Self, overload
 
 from cachetools import cachedmethod
 from concurrency.fields import IntegerVersionField
@@ -219,6 +219,12 @@ class Contract(models.Model):
         if day.is_holiday:
             return D(0)
         return D(self.work_schedule[day.day_of_week_short.casefold()])
+
+    @overload
+    def get_ktday(self, day: datetime.date | KTDay, silent: Literal[False] = False) -> KTDay: ...
+
+    @overload
+    def get_ktday(self, day: datetime.date | KTDay, silent: bool) -> KTDay | None: ...
 
     def get_ktday(self, day: datetime.date | KTDay, silent: bool = False) -> KTDay | None:
         """Normalise the provided date in a KTDay with the Contract calendar.

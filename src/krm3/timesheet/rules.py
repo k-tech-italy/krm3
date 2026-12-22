@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from krm3.reports.days import absences, task_hours
 from krm3.timesheet import utils
 from krm3.utils import i18n
 from ktcalendars import KTDay
@@ -80,37 +81,32 @@ class Krm3Day(KTDay):
         def value_or_none(value: Decimal | int) -> Decimal | int | None:
             return value or None
 
+        # task report rule: an entry without due hours falls back to the day's scheduled hours
         due_hours = safe_dec(day_entry.due_hours) or safe_dec(self.data_due_hours)
-        worked_hours = sum((safe_dec(entry.total_task_hours) for entry in task_entries), start=Decimal(0))
+        # task report rule: the worked hours always come from the task entries
+        hours = task_hours(task_entries)
+        absent = absences(day_entry, due_hours)
         bank = safe_dec(day_entry.bank)
 
         self.data_due_hours = due_hours
         self.data_bank = value_or_none(bank)
         self.data_bank_to = value_or_none(max(bank, Decimal(0)))
         self.data_bank_from = value_or_none(max(-bank, Decimal(0)))
-        self.data_day_shift = value_or_none(
-            sum((safe_dec(entry.day_shift_hours) for entry in task_entries), start=Decimal(0))
-        )
-        self.data_night_shift = value_or_none(
-            sum((safe_dec(entry.night_shift_hours) for entry in task_entries), start=Decimal(0))
-        )
-        self.data_on_call = value_or_none(
-            sum((safe_dec(entry.on_call_hours) for entry in task_entries), start=Decimal(0))
-        )
-        self.data_travel = value_or_none(
-            sum((safe_dec(entry.travel_hours) for entry in task_entries), start=Decimal(0))
-        )
-        self.data_holiday = due_hours if day_entry.asked_holiday else None
-        self.data_leave = value_or_none(day_entry.leave_hours)
-        self.data_special_leave_hours = value_or_none(day_entry.special_leave_hours)
-        self.data_special_leave_reason = day_entry.special_leave_reason
-        self.data_protocol_number = day_entry.protocol_number
-        self.data_rest = value_or_none(day_entry.rest_hours)
-        self.data_sick = due_hours if day_entry.is_sick else None
+        self.data_day_shift = value_or_none(hours.day_shift)
+        self.data_night_shift = value_or_none(hours.night_shift)
+        self.data_on_call = value_or_none(hours.on_call)
+        self.data_travel = value_or_none(hours.travel)
+        self.data_holiday = value_or_none(absent.holiday_hours)
+        self.data_leave = value_or_none(absent.leave_hours)
+        self.data_special_leave_hours = value_or_none(absent.special_leave_hours)
+        self.data_special_leave_reason = absent.special_leave_reason
+        self.data_protocol_number = absent.protocol_number
+        self.data_rest = value_or_none(absent.rest_hours)
+        self.data_sick = value_or_none(absent.sick_hours)
         self.data_overtime = value_or_none(day_entry.overtime_hours)
         self.data_meal_voucher = value_or_none(day_entry.meal_voucher)
         regular_hours = utils.calculate_regular_hours(
-            worked_hours=worked_hours,
+            worked_hours=hours.worked,
             bank=bank,
             due_hours=due_hours,
         )

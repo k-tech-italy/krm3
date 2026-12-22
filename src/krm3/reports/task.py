@@ -12,7 +12,7 @@ import tablib
 from constance import config
 from django.db.models import Prefetch, QuerySet, prefetch_related_objects
 from django.utils.translation import gettext_lazy as _
-from ktcalendars import KTDateRange, KTDay
+from ktcalendars import KTDateRange
 
 from krm3.config import settings
 from krm3.core.models import (
@@ -25,6 +25,7 @@ from krm3.core.models import (
     TimesheetSubmission,
     User,
 )
+from krm3.reports.days import contract_day, scheduled_hours
 from krm3.reports.generator import Period, ReportGenerator
 from krm3.reports.snapshots import (
     LegacySnapshotDay,
@@ -403,7 +404,7 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         return TaskReportDay(
             date=legacy_day.date,
             is_workday=legacy_day.is_workday,
-            scheduled_hours=self._scheduled_hours(legacy_day.contract, legacy_day.date),
+            scheduled_hours=scheduled_hours(legacy_day.contract, legacy_day.date, self._default_schedule),
             task_hours=task_hours,
             night_shift_hours=night_shift_hours,
             on_call_hours=legacy_day.on_call_hours,
@@ -419,7 +420,7 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         return TaskReportDay(
             date=krm_day.date,
             is_workday=not krm_day.nwd,
-            scheduled_hours=self._scheduled_hours(krm_day.contract, krm_day.date),
+            scheduled_hours=scheduled_hours(krm_day.contract, krm_day.date, self._default_schedule),
             task_hours=task_hours,
             night_shift_hours=night_shift_hours,
             on_call_hours=safe_dec(krm_day.data_on_call),
@@ -438,23 +439,20 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
         day_entry: DayEntry | None,
         task_entries: list[TaskEntry],
     ) -> Krm3Day:
+        planned = contract_day(
+            contracts,
+            day,
+            default_schedule=self._default_schedule,
+            # task report rule: days without a contract take their holidays from the national calendar
+            fallback_calendar=str(settings.HOLIDAYS_CALENDAR),
+        )
         krm_day = Krm3Day(day)
         krm_day.resource = resource
-        contract_day = None
-        for contract in contracts:
-            contract_day = contract.get_ktday(krm_day, silent=True)
-            if contract_day is not None:
-                krm_day.contract = contract
-                break
-        krm_day.holiday = (
-            contract_day.is_holiday
-            if contract_day is not None
-            else KTDay(krm_day, cal_country_code=str(settings.HOLIDAYS_CALENDAR)).is_holiday
-        )
-        minimum_hours = self._scheduled_hours(krm_day.contract, krm_day.date)
-        krm_day.nwd = krm_day.contract is None or krm_day.holiday or minimum_hours == 0
-        if not krm_day.nwd:
-            krm_day.data_due_hours = minimum_hours
+        krm_day.contract = planned.contract
+        krm_day.holiday = planned.is_holiday
+        krm_day.nwd = not planned.is_workday
+        if planned.is_workday:
+            krm_day.data_due_hours = planned.scheduled_hours
         krm_day.apply(day_entry, task_entries)
         return krm_day
 
@@ -480,9 +478,5 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
     def _process(self, raw_data: TaskReportRawData) -> TaskReportDatabook:
         return TaskReportDatabook(raw_data, tasks_only=self.tasks_only)
 
-    def _scheduled_hours(self, contract: Contract | None, day: dt.date) -> Decimal:
-        """Return the scheduled hours for the day, ignoring whether it is a workday."""
-        # not `Contract.work_schedule`: it reads the default schedule from constance once per contract
-        schedule = contract.working_schedule if contract and contract.working_schedule else self.default_schedule
-        # schedules are JSON, so hours may be floats: go through `str` to keep e.g. 7.6 exact
-        return Decimal(str(schedule[day.strftime('%a').lower()]))
+    def _default_schedule(self) -> dict[str, Any]:
+        return self.default_schedule
