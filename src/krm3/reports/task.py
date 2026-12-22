@@ -25,7 +25,7 @@ from krm3.core.models import (
     TimesheetSubmission,
     User,
 )
-from krm3.reports.days import contract_day, scheduled_hours
+from krm3.reports.days import Absences, absences, contract_day, scheduled_hours, task_hours
 from krm3.reports.generator import Period, ReportGenerator
 from krm3.reports.snapshots import (
     LegacySnapshotDay,
@@ -34,9 +34,9 @@ from krm3.reports.snapshots import (
     decode_submission,
     snapshot_special_leave_reason_ids,
 )
-from krm3.timesheet.rules import Krm3Day
 from krm3.utils import i18n
-from krm3.utils.numbers import normal, safe_dec
+from krm3.utils.numbers import normal
+from krm3.utils.numbers import safe_dec as decimal_or_zero
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -58,7 +58,7 @@ class TaskReportCell:
 
     @classmethod
     def total(cls, hours: Decimal) -> TaskReportCell:
-        """Return a totals cell: totals are always shown, zero included, as in the legacy report."""
+        """Return a totals cell: totals are always shown, zero included."""
         return cls(hours)
 
     @classmethod
@@ -220,10 +220,9 @@ class TaskReportDatabook(tablib.Databook):
 
 
 class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
-    """Port of the legacy task report to the tablib-based report pipeline.
+    """The task report: the hours of each resource on its tasks, with its absences, day by day.
 
-    The data is collected with the same rules as the legacy report: days covered by a
-    closed timesheet submission come from the submission snapshot, the remaining days
+    Days covered by a closed timesheet submission come from the submission snapshot, the remaining days
     from the live contracts and entries. Task hours always come from live task entries.
     """
 
@@ -280,7 +279,7 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
             Prefetch('contract_set', queryset=contracts),
             Prefetch(
                 'dayentry_set',
-                # `Krm3Day.apply` reads the special leave reason of every live day entry
+                # `absences` reads the special leave reason of every live day entry
                 queryset=DayEntry.objects.filter(day__range=(self.period_start, last_day)).select_related(
                     'special_leave_reason'
                 ),
@@ -363,10 +362,11 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
                     days.append(self._build_legacy_day(legacy_day, day_task_entries, selected_task_ids))
                     continue
                 case SnapshotDay() as snapshot_day:
-                    krm_day = self._get_snapshot_day(db_resource, snapshot_day)
+                    days.append(self._build_snapshot_day(snapshot_day, day_task_entries, selected_task_ids))
                 case None:
-                    krm_day = self._get_live_day(db_resource, day, contracts, entries.get(day), day_task_entries)
-            days.append(self._build_day(krm_day, day_task_entries, selected_task_ids))
+                    days.append(
+                        self._build_live_day(day, contracts, entries.get(day), day_task_entries, selected_task_ids)
+                    )
         return TaskReportResourceData(db_resource, resource_tasks, tuple(days))
 
     def _get_snapshots(
@@ -384,17 +384,22 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
                     snapshots[snapshot_day.date] = snapshot_day
         return snapshots
 
-    @staticmethod
-    def _get_snapshot_day(resource: Resource, snapshot_day: SnapshotDay) -> Krm3Day:
-        krm_day = Krm3Day(snapshot_day.date)
-        krm_day.submitted = True
-        krm_day.resource = resource
-        krm_day.contract = snapshot_day.contract
-        krm_day.holiday = snapshot_day.is_holiday
-        krm_day.data_due_hours = snapshot_day.due_hours
-        krm_day.nwd = snapshot_day.contract is None or snapshot_day.is_holiday or snapshot_day.due_hours == 0
-        krm_day.apply(snapshot_day.day_entry, list(snapshot_day.task_entries))
-        return krm_day
+    def _build_snapshot_day(
+        self, snapshot_day: SnapshotDay, task_entries: list[TaskEntry], selected_task_ids: set[int]
+    ) -> TaskReportDay:
+        """Build a day from a snapshot: its entry, due hours and calendar, with the task hours of the live entries."""
+        return self._build_day(
+            snapshot_day.date,
+            scheduled_hours(snapshot_day.contract, snapshot_day.date, self._default_schedule),
+            is_workday=(
+                snapshot_day.contract is not None and not snapshot_day.is_holiday and snapshot_day.due_hours > 0
+            ),
+            day_entry=snapshot_day.day_entry,
+            due_hours=snapshot_day.due_hours,
+            booked=self._get_task_hours(task_entries, selected_task_ids),
+            # on-call hours come from the task entries the snapshot recorded
+            on_call_hours=task_hours(snapshot_day.task_entries).on_call,
+        )
 
     def _build_legacy_day(
         self, legacy_day: LegacySnapshotDay, task_entries: list[TaskEntry], selected_task_ids: set[int]
@@ -415,30 +420,14 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
             special_leave_hours=legacy_day.special_leave_hours,
         )
 
-    def _build_day(self, krm_day: Krm3Day, task_entries: list[TaskEntry], selected_task_ids: set[int]) -> TaskReportDay:
-        task_hours, night_shift_hours, travel_hours = self._get_task_hours(task_entries, selected_task_ids)
-        return TaskReportDay(
-            date=krm_day.date,
-            is_workday=not krm_day.nwd,
-            scheduled_hours=scheduled_hours(krm_day.contract, krm_day.date, self._default_schedule),
-            task_hours=task_hours,
-            night_shift_hours=night_shift_hours,
-            on_call_hours=safe_dec(krm_day.data_on_call),
-            travel_hours=travel_hours,
-            holiday_hours=safe_dec(krm_day.data_holiday),
-            sick_hours=safe_dec(krm_day.data_sick),
-            leave_hours=safe_dec(krm_day.data_leave),
-            special_leave_hours=safe_dec(krm_day.data_special_leave_hours),
-        )
-
-    def _get_live_day(
+    def _build_live_day(
         self,
-        resource: Resource,
         day: dt.date,
         contracts: list[Contract],
         day_entry: DayEntry | None,
         task_entries: list[TaskEntry],
-    ) -> Krm3Day:
+        selected_task_ids: set[int],
+    ) -> TaskReportDay:
         planned = contract_day(
             contracts,
             day,
@@ -446,15 +435,47 @@ class TaskReport(ReportGenerator[TaskReportRawData, TaskReportDatabook]):
             # task report rule: days without a contract take their holidays from the national calendar
             fallback_calendar=str(settings.HOLIDAYS_CALENDAR),
         )
-        krm_day = Krm3Day(day)
-        krm_day.resource = resource
-        krm_day.contract = planned.contract
-        krm_day.holiday = planned.is_holiday
-        krm_day.nwd = not planned.is_workday
-        if planned.is_workday:
-            krm_day.data_due_hours = planned.scheduled_hours
-        krm_day.apply(day_entry, task_entries)
-        return krm_day
+        due_hours = decimal_or_zero(day_entry.due_hours if day_entry is not None else None)
+        # task report rule: an entry without due hours falls back to the scheduled hours of a workday
+        if not due_hours and planned.is_workday:
+            due_hours = planned.scheduled_hours
+        return self._build_day(
+            day,
+            planned.scheduled_hours,
+            is_workday=planned.is_workday,
+            day_entry=day_entry,
+            due_hours=due_hours,
+            booked=self._get_task_hours(task_entries, selected_task_ids),
+            # task report rule: on-call hours of every task of the day, not only of the tasks shown
+            on_call_hours=task_hours(task_entries).on_call,
+        )
+
+    def _build_day(  # noqa: PLR0913 -- live and snapshot days differ in each argument
+        self,
+        day: dt.date,
+        scheduled_hours: Decimal,
+        *,
+        is_workday: bool,
+        day_entry: DayEntry | None,
+        due_hours: Decimal,
+        booked: tuple[dict[int, Decimal], Decimal, Decimal],
+        on_call_hours: Decimal,
+    ) -> TaskReportDay:
+        by_task, night_shift_hours, travel_hours = booked
+        absent = absences(day_entry, due_hours) if day_entry is not None else Absences()
+        return TaskReportDay(
+            date=day,
+            is_workday=is_workday,
+            scheduled_hours=scheduled_hours,
+            task_hours=by_task,
+            night_shift_hours=night_shift_hours,
+            on_call_hours=on_call_hours,
+            travel_hours=travel_hours,
+            holiday_hours=absent.holiday_hours,
+            sick_hours=absent.sick_hours,
+            leave_hours=absent.leave_hours,
+            special_leave_hours=absent.special_leave_hours,
+        )
 
     @staticmethod
     def _get_task_hours(

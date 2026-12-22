@@ -47,7 +47,7 @@ def _row_index(ws: Worksheet, label: str) -> int:
     return cast('int', next(row[0].row for row in ws.iter_rows() if row[0].value == label))
 
 
-def test_payslip_workbook_renders_export_sheets_with_legacy_layout():
+def test_payslip_workbook_renders_export_sheets():
     renderer = PayslipWorkbookRenderer(title='Resource report June 2025')
     workbook = renderer(_databook())
 
