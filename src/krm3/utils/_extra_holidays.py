@@ -10,7 +10,6 @@ from functools import lru_cache
 
 import holidays
 from django.conf import settings
-from ktcalendars import KTDay
 
 if typing.TYPE_CHECKING:
     from krm3.core.models import Contract
@@ -39,10 +38,10 @@ class ExtraHolidays:
 
     def __init__(self, cache_size: int = CACHE_SIZE) -> None:
         self._cache_size = cache_size
-        self.cache: OrderedDict[tuple[int, int], dict[KTDay, list[str]]] = OrderedDict()
+        self.cache: OrderedDict[tuple[int, int], dict[datetime.date, list[str]]] = OrderedDict()
         self.lock = threading.Lock()
 
-    def get(self, month: int, year: int) -> dict[KTDay, list[str]]:
+    def get(self, month: int, year: int) -> dict[datetime.date, list[str]]:
         key = (month, year)
         with self.lock:
             if key in self.cache:
@@ -55,7 +54,7 @@ class ExtraHolidays:
         self.set(month, year, value)
         return value
 
-    def set(self, month: int, year: int, value: dict[KTDay, list[str]]) -> None:
+    def set(self, month: int, year: int, value: dict[datetime.date, list[str]]) -> None:
         key = (month, year)
         with self.lock:
             if key in self.cache:
@@ -73,7 +72,7 @@ class ExtraHolidays:
             self.cache.clear()
 
     @staticmethod
-    def _fetch(month: int, year: int) -> dict[KTDay, list[str]]:
+    def _fetch(month: int, year: int) -> dict[datetime.date, list[str]]:
         from krm3.core.models import ExtraHoliday  # noqa: PLC0415 - avoids a circular import with core.models
 
         first = datetime.date(year, month, 1)
@@ -88,7 +87,7 @@ class ExtraHolidays:
             else contract.calendar_code
         )
 
-        codes = self.get(day.month, day.year).get(KTDay(day), [])
+        codes = self.get(day.month, day.year).get(day, [])
 
         return calendar_code in codes or (len(calendar_code) > 2 and calendar_code[:2] in codes)
 

@@ -1069,8 +1069,8 @@ class ExtraHolidayManager(models.Manager):
         """Unnest the ExtraHoliday country codes."""
         return self.get_queryset().annotate(country_code=Unnest('country_codes'))
 
-    def resolve(self, from_date: datetime.date, to_date: datetime.date) -> dict[str, ExtraHoliday]:
-        """Unnest the ExtraHoliday country codes and return a dict mapping each day in period to a country code."""
+    def resolve(self, from_date: datetime.date, to_date: datetime.date) -> dict[datetime.date, list[str]]:
+        """Unnest the ExtraHoliday country codes and return a dict mapping each day in period to its country codes."""
         search_range = KTDateRange.from_start_end(from_date, to_date)
         result = {}
 
@@ -1081,7 +1081,10 @@ class ExtraHolidayManager(models.Manager):
                 intersection=DateRangeIntersection(F('period'), search_range), country_code=Unnest('country_codes')
             )
         ):
-            for day in KTDateRange(eh.intersection):
+            # plain dates, not KTDays: each KTDay would build a holiday calendar. Date ranges are always `[)`.
+            intersection = eh.intersection
+            for offset in range((intersection.upper - intersection.lower).days):
+                day = intersection.lower + datetime.timedelta(days=offset)
                 result.setdefault(day, []).append(eh.country_code)
         return result
 

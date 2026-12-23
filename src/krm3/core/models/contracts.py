@@ -232,7 +232,8 @@ class Contract(models.Model):
         If the date falls outside the contract period, return None or raise a ValueError if silent is False.
         """
         day = KTDay(day, cal_country_code=self.calendar_code)
-        result = day in self.period
+        # compare the plain date: comparing a KTDay with the period bounds builds a calendar for each of them
+        result = day.date in self.period
         if not result and not silent:
             raise ValueError(_('Date outside contract period'))
         if result:
