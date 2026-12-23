@@ -15,6 +15,7 @@ from testutils.factories import (
 )
 
 from krm3.core.models import Contract, DayEntry, TaskEntry
+from krm3.reports.days import ContractHolidays
 from krm3.reports.snapshots import (
     LegacySnapshotDay,
     SnapshotDay,
@@ -180,6 +181,32 @@ def test_current_snapshot_days_without_entries_take_schedule_and_covering_contra
     assert (covered.contract, covered.due_hours, covered.is_holiday) == (contract, Decimal(6), False)
     assert (covered.day_entry, covered.task_entries, covered.meal_vouchers) == (None, (), 0)
     assert (uncovered.contract, uncovered.due_hours, uncovered.is_holiday) == (None, Decimal(0), False)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures('extra_holidays_cached')
+def test_current_snapshot_days_without_entries_share_the_given_holidays(monkeypatch):
+    resource = ResourceFactory()
+    contract = ContractFactory(resource=resource, period=(date(2025, 1, 1), None))
+    days = ['2025-01-01', '2025-01-02']
+    submission = _current_submission(resource, [], days=days)
+    calls = []
+    original_get_ktday = Contract.get_ktday
+
+    def spy_get_ktday(self, day, silent=False):
+        calls.append((self.pk, day))
+        return original_get_ktday(self, day, silent=silent)
+
+    monkeypatch.setattr(Contract, 'get_ktday', spy_get_ktday)
+    holidays = ContractHolidays()
+
+    decoded = [
+        decode_submission(submission, contracts=[contract], special_leave_reasons={}, holidays=holidays)
+        for _time in range(2)
+    ]
+
+    assert [[day.is_holiday for day in days] for days in decoded] == [[True, False], [True, False]]
+    assert calls == [(contract.pk, date(2025, 1, 1)), (contract.pk, date(2025, 1, 2))]
 
 
 @pytest.mark.django_db

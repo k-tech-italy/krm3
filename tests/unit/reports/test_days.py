@@ -5,7 +5,16 @@ import pytest
 from testutils.factories import ContractFactory
 
 from krm3.core.models import Contract, DayEntry, SpecialLeaveReason, TaskEntry
-from krm3.reports.days import Absences, ContractDay, TaskHours, absences, contract_day, scheduled_hours, task_hours
+from krm3.reports.days import (
+    Absences,
+    ContractDay,
+    ContractHolidays,
+    TaskHours,
+    absences,
+    contract_day,
+    scheduled_hours,
+    task_hours,
+)
 
 DEFAULT_SCHEDULE = {'mon': 8, 'tue': 8, 'wed': 8, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0}
 REPUBLIC_DAY = date(2025, 6, 2)  # Italian public holiday, a Monday
@@ -103,6 +112,44 @@ def test_contract_day_reads_the_calendar_once(monkeypatch):
     contract_day([first, second], TUESDAY, default_schedule=lambda: DEFAULT_SCHEDULE)
 
     assert calls == [second.pk]
+
+
+@pytest.fixture
+def get_ktday_calls(monkeypatch):
+    calls = []
+    original_get_ktday = Contract.get_ktday
+
+    def spy_get_ktday(self, day, silent=False):
+        calls.append((self.pk, day))
+        return original_get_ktday(self, day, silent=silent)
+
+    monkeypatch.setattr(Contract, 'get_ktday', spy_get_ktday)
+    return calls
+
+
+@pytest.mark.django_db
+def test_contract_holidays_read_each_contract_day_calendar_once(get_ktday_calls):
+    contract = ContractFactory(period=(date(2025, 1, 1), None))
+    holidays = ContractHolidays()
+
+    looked_up = [holidays.is_holiday(contract, day) for day in (REPUBLIC_DAY, TUESDAY, REPUBLIC_DAY)]
+
+    assert looked_up == [True, False, True]
+    assert get_ktday_calls == [(contract.pk, REPUBLIC_DAY), (contract.pk, TUESDAY)]
+
+
+@pytest.mark.django_db
+def test_contract_day_shares_the_given_holidays(get_ktday_calls):
+    contract = ContractFactory(period=(date(2025, 1, 1), None))
+    holidays = ContractHolidays()
+
+    days = [
+        contract_day([contract], REPUBLIC_DAY, default_schedule=lambda: DEFAULT_SCHEDULE, holidays=holidays)
+        for _time in range(2)
+    ]
+
+    assert [day.is_holiday for day in days] == [True, True]
+    assert get_ktday_calls == [(contract.pk, REPUBLIC_DAY)]
 
 
 def _day_entry(**fields):

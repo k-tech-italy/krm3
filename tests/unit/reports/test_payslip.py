@@ -568,3 +568,31 @@ def test_payslip_report_reads_submissions_referencing_contracts_outside_the_mont
 
     label = _('Special leave ({title})').format(title='Blood donation')
     assert _export_row(report.processed_data.export_sheets[0], label)[2] == Decimal('8.00')
+
+
+@pytest.mark.django_db
+def test_payslip_report_reads_each_contract_day_calendar_once_with_snapshots(monkeypatch):
+    user = UserFactory(is_superuser=True)
+    contract = ContractFactory(period=CONTRACT_PERIOD)
+    days = [day.isoformat() for day in _days()]
+    # snapshot days without an entry take their holiday from the contract calendar, as the live days do
+    submission = TimesheetSubmissionFactory.build(
+        resource=contract.resource,
+        period=PERIOD,
+        closed=True,
+        timesheet={'days': days, 'schedule': dict.fromkeys(days, 8), 'day_entries': [], 'task_entries': []},
+    )
+    TimesheetSubmission.objects.bulk_create([submission])
+
+    calls = []
+    original_get_ktday = Contract.get_ktday
+
+    def spy_get_ktday(self, day, silent=False):
+        calls.append((self.pk, day.date if hasattr(day, 'date') else day))
+        return original_get_ktday(self, day, silent=silent)
+
+    monkeypatch.setattr(Contract, 'get_ktday', spy_get_ktday)
+
+    PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    assert sorted(calls) == [(contract.pk, day) for day in _days()]

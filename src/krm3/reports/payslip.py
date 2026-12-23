@@ -14,7 +14,7 @@ from django.utils.translation import gettext_lazy as _
 from ktcalendars import KTDateRange
 
 from krm3.core.models import Contract, DayEntry, Resource, SpecialLeaveReason, TimesheetSubmission, User
-from krm3.reports.days import ContractDay, TaskHours, absences, contract_day, task_hours
+from krm3.reports.days import ContractDay, ContractHolidays, TaskHours, absences, contract_day, task_hours
 from krm3.reports.generator import Period, ReportGenerator
 from krm3.reports.queries import resources_in_period
 from krm3.reports.snapshots import (
@@ -474,6 +474,8 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
         )
 
         result: PayslipRawData = []
+        # snapshot days without an entry and the live days look up the same contract calendars
+        holidays = ContractHolidays()
         for index, resource in enumerate(resources, start=1):
             resource = cast('PreparedResource', resource)
             entries = {entry.day: entry for entry in resource.dayentry_set.all()}
@@ -483,14 +485,19 @@ class PayslipReport(ReportGenerator[PayslipRawData, PayslipDatabook]):
             snapshots: dict[dt.date, PayslipDayData] = {}
             for submission in resource_submissions:
                 for snapshot_day in decode_submission(
-                    submission, contracts=resource_contracts, special_leave_reasons=special_leave_reasons
+                    submission,
+                    contracts=resource_contracts,
+                    special_leave_reasons=special_leave_reasons,
+                    holidays=holidays,
                 ):
                     snapshots[snapshot_day.date] = PayslipDayData.from_snapshot(snapshot_day)
 
             days = []
             for day in self.dates():
                 entry = entries.get(day)
-                planned = contract_day(resource_contracts, day, default_schedule=self._default_schedule)
+                planned = contract_day(
+                    resource_contracts, day, default_schedule=self._default_schedule, holidays=holidays
+                )
                 if entry is not None:
                     values = PayslipDayData.from_entry(
                         entry,

@@ -55,12 +55,30 @@ class ContractDay:
         return self.scheduled_hours
 
 
+class ContractHolidays:
+    """Whether days are holidays in the calendar of their contract, each contract day looked up once.
+
+    Building the calendar of a contract day is slow: share one instance between the lookups of a report.
+    """
+
+    def __init__(self) -> None:
+        self._holidays: dict[tuple[int, dt.date], bool] = {}
+
+    def is_holiday(self, contract: Contract, day: dt.date) -> bool:
+        """Return whether `day`, within the period of `contract`, is a holiday in its calendar."""
+        key = (contract.pk, day)
+        if key not in self._holidays:
+            self._holidays[key] = contract.get_ktday(day).is_holiday
+        return self._holidays[key]
+
+
 def contract_day(
     contracts: Iterable[Contract],
     day: dt.date,
     *,
     default_schedule: DefaultScheduleLoader,
     fallback_calendar: str | None = None,
+    holidays: ContractHolidays | None = None,
 ) -> ContractDay:
     """Return the day as planned by the contract covering it, if any.
 
@@ -68,10 +86,11 @@ def contract_day(
     :param default_schedule: the schedule of contracts without one, and of days without a contract.
     :param fallback_calendar: the calendar deciding the holidays of days without a contract; without it, they
         have none.
+    :param holidays: the holiday lookups to share with the other days of a report, if any.
     """
     contract = next((contract for contract in contracts if day in contract.period), None)
     if contract is not None:
-        is_holiday = contract.get_ktday(day).is_holiday
+        is_holiday = (holidays if holidays is not None else ContractHolidays()).is_holiday(contract, day)
     elif fallback_calendar is not None:
         is_holiday = KTDay(day, cal_country_code=fallback_calendar).is_holiday
     else:

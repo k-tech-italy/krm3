@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from krm3.core.models import DayEntry, TaskEntry
+from krm3.reports.days import ContractHolidays
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -114,6 +115,7 @@ def decode_submission(
     *,
     contracts: Sequence[Contract],
     special_leave_reasons: Mapping[int, SpecialLeaveReason],
+    holidays: ContractHolidays | None = None,
 ) -> list[SnapshotDay] | list[LegacySnapshotDay]:
     """Decode the snapshot of a closed submission, one item per day of the snapshot, without queries.
 
@@ -123,11 +125,18 @@ def decode_submission(
         raises `KeyError`. Days without an entry and not covered by any of them have no contract.
     :param special_leave_reasons: the special leave reasons by id (see `snapshot_special_leave_reason_ids`);
         referenced reasons missing from the mapping, e.g. deleted since, are left empty.
+    :param holidays: the holiday lookups to share with the rest of a report, if any.
     :return: `SnapshotDay`s for a current-format snapshot, `LegacySnapshotDay`s for a legacy one.
     """
     timesheet = submission.timesheet or {}
     if 'day_entries' in timesheet:
-        return _decode_current(submission, timesheet, contracts, special_leave_reasons)
+        return _decode_current(
+            submission,
+            timesheet,
+            contracts,
+            special_leave_reasons,
+            holidays if holidays is not None else ContractHolidays(),
+        )
     return _decode_legacy(timesheet, contracts, special_leave_reasons)
 
 
@@ -144,6 +153,7 @@ def _decode_current(
     timesheet: Mapping[str, Any],
     contracts: Sequence[Contract],
     special_leave_reasons: Mapping[int, SpecialLeaveReason],
+    holidays: ContractHolidays,
 ) -> list[SnapshotDay]:
     contracts_by_id = {contract.pk: contract for contract in contracts}
     schedule = timesheet.get('schedule', {})
@@ -216,12 +226,11 @@ def _decode_current(
             )
             continue
         contract = _covering_contract(contracts, day)
-        contract_day = contract.get_ktday(day, silent=True) if contract is not None else None
         result.append(
             SnapshotDay(
                 date=day,
                 contract=contract,
-                is_holiday=bool(contract_day and contract_day.is_holiday),
+                is_holiday=contract is not None and holidays.is_holiday(contract, day),
                 due_hours=_decimal(schedule.get(str(raw_day))),
             )
         )
