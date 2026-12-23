@@ -98,7 +98,7 @@ def task_report_data(db):
 
 
 @pytest.mark.django_db
-def test_report_has_one_sheet_per_resource_with_legacy_headers(admin_user, task_report_data):
+def test_report_has_one_sheet_per_resource_with_its_headers(admin_user, task_report_data):
     r1, r2 = task_report_data['resources']
 
     report = TaskReport(PERIOD, admin_user)
@@ -162,7 +162,7 @@ def test_report_rounds_total_days_to_two_decimals(admin_user):
 
 
 @pytest.mark.django_db
-def test_report_task_rows_follow_legacy_order_and_totals(admin_user, task_report_data):
+def test_report_task_rows_order_and_totals(admin_user, task_report_data):
     task_1, task_2, _task_3 = task_report_data['tasks']
     r1, _r2 = task_report_data['resources']
 
@@ -189,7 +189,7 @@ def test_report_task_rows_follow_legacy_order_and_totals(admin_user, task_report
 
 
 @pytest.mark.django_db
-def test_report_absence_row_uses_legacy_markers(admin_user, task_report_data):
+def test_report_absence_row_uses_markers(admin_user, task_report_data):
     r1, _r2 = task_report_data['resources']
 
     report = TaskReport(PERIOD, admin_user)
@@ -302,7 +302,7 @@ def test_submitted_days_use_snapshot_calendar_and_absences(admin_user, task_repo
     assert resource_data.workdays == 19
     assert _cell(_row(sheet, _('Absences')), day) == 'F'
 
-    # task hours keep coming from live task entries, as in the legacy report
+    # task hours come from the live task entries, not from the snapshot
     assert _cell(_row(sheet, task_1), day) == '8'
 
 
@@ -470,6 +470,27 @@ def test_report_reads_submissions_referencing_contracts_outside_the_month(admin_
 
 
 @pytest.mark.django_db
+def test_report_query_count_does_not_grow_with_submissions_referencing_contracts_outside_the_month(admin_user):
+    def add_resource_with_cross_month_submission():
+        may_contract = ContractFactory(period=(_dt('2025-01-01'), _dt('2025-06-01')))
+        june_contract = ContractFactory(resource=may_contract.resource, period=(_dt('2025-06-01'), None))
+        entries = [
+            {'id': 1000 + may_contract.pk, 'day': '2025-05-20', 'contract': may_contract.pk, 'due_hours': '8.00'},
+            {'id': 1000 + june_contract.pk, 'day': '2025-06-03', 'contract': june_contract.pk, 'due_hours': '8.00'},
+        ]
+        submission = _closed_submission(may_contract.resource, (_dt('2025-05-15'), _dt('2025-06-16')), entries)
+        TimesheetSubmission.objects.bulk_create([submission])
+
+    add_resource_with_cross_month_submission()
+    _count_report_queries(admin_user)  # warm up one-off lookups (config, calendars)
+    baseline = _count_report_queries(admin_user)
+    for _i in range(3):
+        add_resource_with_cross_month_submission()
+
+    assert _count_report_queries(admin_user) == baseline
+
+
+@pytest.mark.django_db
 def test_report_query_count_does_not_grow_with_special_leave_in_closed_submissions(admin_user):
     def add_resource_with_special_leave():
         contract = ContractFactory(period=(_dt('2020-01-01'), None))
@@ -490,3 +511,88 @@ def test_report_query_count_does_not_grow_with_special_leave_in_closed_submissio
         add_resource_with_special_leave()
 
     assert _count_report_queries(admin_user) == baseline
+
+
+def _report_day(report, resource, day):
+    resource_data, _sheet_data = _sheet(report, resource)
+    return next(report_day for report_day in resource_data.days if report_day.date == day)
+
+
+@pytest.mark.parametrize(
+    ('day', 'entry_fields', 'expected'),
+    [
+        pytest.param(
+            _dt('2025-06-03'), {'asked_holiday': True}, {'holiday_hours': Decimal(8)}, id='holiday-takes-schedule'
+        ),
+        pytest.param(_dt('2025-06-03'), {'is_sick': True}, {'sick_hours': Decimal(8)}, id='sick-takes-schedule'),
+        pytest.param(
+            _dt('2025-06-03'),
+            {'asked_holiday': True, 'due_hours': Decimal(6)},
+            {'holiday_hours': Decimal(6)},
+            id='entry-due-hours-win',
+        ),
+        pytest.param(
+            _dt('2025-06-07'), {'asked_holiday': True}, {'holiday_hours': Decimal(0)}, id='nothing-due-on-saturday'
+        ),
+        pytest.param(
+            _dt('2025-06-02'), {'is_sick': True}, {'sick_hours': Decimal(0)}, id='nothing-due-on-public-holiday'
+        ),
+        pytest.param(
+            _dt('2025-06-03'),
+            {'leave_hours': Decimal(2), 'special_leave_hours': Decimal(3)},
+            {'leave_hours': Decimal(2), 'special_leave_hours': Decimal(3)},
+            id='leaves-as-entered',
+        ),
+    ],
+)
+@pytest.mark.django_db
+def test_live_day_absences_count_the_due_hours(admin_user, day, entry_fields, expected):
+    contract = ContractFactory(period=(_dt('2020-01-01'), None))
+    DayEntryFactory(resource=contract.resource, contract=contract, day=day, **entry_fields)
+
+    report_day = _report_day(TaskReport(PERIOD, admin_user), contract.resource, day)
+
+    absences = ('holiday_hours', 'sick_hours', 'leave_hours', 'special_leave_hours')
+    assert {name: getattr(report_day, name) for name in absences} == dict.fromkeys(absences, Decimal(0)) | expected
+
+
+@pytest.mark.django_db
+def test_live_day_on_call_hours_count_every_task(admin_user):
+    contract = ContractFactory(period=(_dt('2020-01-01'), None))
+    resource = contract.resource
+    shown = TaskFactory(project=ProjectFactory(), period=contract.period, resource=resource)
+    hidden = TaskFactory(project=ProjectFactory(), period=contract.period, resource=resource)
+    day = _dt('2025-06-03')
+    entry = DayEntryFactory(resource=resource, contract=contract, day=day)
+    TaskEntryFactory(day_entry=entry, task=shown, day_shift_hours=1, on_call_hours=2, travel_hours=1)
+    TaskEntryFactory(day_entry=entry, task=hidden, day_shift_hours=1, on_call_hours=3, travel_hours=4)
+
+    report_day = _report_day(TaskReport(PERIOD, admin_user, project=shown.project_id), resource, day)
+
+    # on-call hours of every task of the day; night and travel hours of the tasks shown only
+    assert report_day.on_call_hours == Decimal(5)
+    assert report_day.travel_hours == Decimal(1)
+    assert report_day.task_hours == {shown.pk: Decimal(2)}
+
+
+@pytest.mark.django_db
+def test_submitted_day_absences_and_on_call_hours_come_from_the_snapshot(admin_user):
+    contract = ContractFactory(period=(_dt('2020-01-01'), None))
+    resource = contract.resource
+    task = TaskFactory(project=ProjectFactory(), period=contract.period, resource=resource)
+    day = _dt('2025-06-03')
+    live_entry = DayEntryFactory(resource=resource, contract=contract, day=day)
+    TaskEntryFactory(day_entry=live_entry, task=task, day_shift_hours=0, on_call_hours=1)
+    submission = _closed_submission(
+        resource,
+        PERIOD,
+        [{'id': 100, 'day': day.isoformat(), 'contract': contract.pk, 'due_hours': '6.00', 'is_sick': True}],
+    )
+    submission.timesheet['task_entries'] = [{'id': 200, 'day_entry': 100, 'task': task.pk, 'on_call_hours': '4.00'}]
+    TimesheetSubmission.objects.bulk_create([submission])
+
+    report_day = _report_day(TaskReport(PERIOD, admin_user), resource, day)
+
+    # the snapshot entry's due hours, not the live schedule's 8
+    assert (report_day.is_workday, report_day.sick_hours) == (True, Decimal(6))
+    assert report_day.on_call_hours == Decimal(4)

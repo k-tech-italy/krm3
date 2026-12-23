@@ -1,6 +1,7 @@
 import datetime
 import json
 import typing
+from collections import OrderedDict
 from contextlib import nullcontext as does_not_raise
 from datetime import date
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from constance.test import override_config
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from ktcalendars import KTDay
+from ktcalendars.calendar import KTCalendar
 from ktcalendars.utils import dt
 from psycopg.types.range import DateRange
 from testutils.factories import (
@@ -23,6 +25,7 @@ from testutils.permissions import add_permissions
 
 from krm3.core.forms import ContractForm
 from krm3.core.models import Contract, DayEntry
+from krm3.utils._extra_holidays import extra_holidays
 
 if typing.TYPE_CHECKING:
     from _pytest.raises import RaisesExc
@@ -415,6 +418,33 @@ def test_get_ktday_silent_false(period, day, should_raise):
         assert result is not None
         assert result.date == day
         assert result.ktcalendar.country_calendar_code == contract.calendar_code
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    'period',
+    [
+        pytest.param((dt('2023-01-01'), dt('2023-01-31')), id='bounded'),
+        pytest.param((dt('2023-01-01'), None), id='unbounded'),
+    ],
+)
+def test_get_ktday_builds_only_the_contract_calendar(monkeypatch, period):
+    # January 2023 already fetched, without extra holidays: fetching a month is cached, looking a day up is not
+    monkeypatch.setattr(extra_holidays, 'cache', OrderedDict({(1, 2023): {}}))
+    contract = ContractFactory(period=period)
+    built = []
+    original_init = KTCalendar.__init__
+
+    def spy_init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        built.append(self.country_calendar_code)
+
+    monkeypatch.setattr(KTCalendar, '__init__', spy_init)
+
+    contract.get_ktday(dt('2023-01-15'))
+
+    # checking the period and the extra holidays needs the date only
+    assert built == [contract.calendar_code]
 
 
 def test_get_ktday_with_ktday_input(contract_2023):

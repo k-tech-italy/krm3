@@ -45,7 +45,7 @@ def _databook(*, tasks_only: bool = False, label: str = 'Project: Analysis') -> 
     return TaskReportDatabook([resource_data], tasks_only=tasks_only)
 
 
-def test_task_workbook_renders_legacy_layout():
+def test_task_workbook_layout():
     renderer = TaskWorkbookRenderer(title='June 2025')
     workbook = renderer(_databook())
 

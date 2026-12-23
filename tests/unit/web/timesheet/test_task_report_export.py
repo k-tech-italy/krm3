@@ -6,7 +6,7 @@ from django.urls import reverse
 from testutils.date_utils import _dt
 from testutils.factories import ContractFactory, ProjectFactory, ResourceFactory, TaskEntryFactory, TaskFactory
 
-from krm3.web.report_styles import nwd_fill
+from krm3.web.report_styles import non_workday_fill
 
 MONTH = '202506'
 
@@ -92,10 +92,10 @@ def test_export_shades_non_working_days(admin_client, report_data):
     ws = _read_sheet(admin_client.get(reverse('export_task_report', args=[MONTH])))
 
     # June 1st 2025 is a Sunday, June 2nd a public holiday in Italy, June 3rd a working day
-    assert ws.cell(row=1, column=4).fill.fgColor.rgb == nwd_fill.fgColor.rgb
-    assert ws.cell(row=2, column=4).fill.fgColor.rgb == nwd_fill.fgColor.rgb
-    assert ws.cell(row=2, column=5).fill.fgColor.rgb == nwd_fill.fgColor.rgb
-    assert ws.cell(row=2, column=6).fill.fgColor.rgb != nwd_fill.fgColor.rgb
+    assert ws.cell(row=1, column=4).fill.fgColor.rgb == non_workday_fill.fgColor.rgb
+    assert ws.cell(row=2, column=4).fill.fgColor.rgb == non_workday_fill.fgColor.rgb
+    assert ws.cell(row=2, column=5).fill.fgColor.rgb == non_workday_fill.fgColor.rgb
+    assert ws.cell(row=2, column=6).fill.fgColor.rgb != non_workday_fill.fgColor.rgb
 
 
 @pytest.mark.parametrize(

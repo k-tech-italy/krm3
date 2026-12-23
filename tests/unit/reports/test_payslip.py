@@ -22,7 +22,7 @@ from testutils.factories import (
 )
 
 from krm3.core.models import Contract, TimesheetSubmission
-from krm3.reports.payslip import PayslipDayData, PayslipReport, _snapshot_holiday
+from krm3.reports.payslip import PayslipDayData, PayslipReport
 from krm3.utils import i18n
 from krm3.utils._extra_holidays import extra_holidays
 
@@ -101,13 +101,6 @@ def test_payslip_values_from_contract_outside_period_raises():
 
     with pytest.raises(ValueError, match='Date outside contract period'):
         PayslipDayData.from_contract(contract, _dt('2025-08-01'))
-
-
-@pytest.mark.django_db
-def test_snapshot_holiday_ignores_incomplete_work_schedule():
-    contract = ContractFactory(period=CONTRACT_PERIOD, working_schedule={'mon': 8})
-
-    assert _snapshot_holiday([contract], _dt('2025-06-03'), {}) is False
 
 
 @pytest.mark.django_db
@@ -499,3 +492,107 @@ def test_payslip_report_export_omits_sick_rows_without_sick_hours():
     html_labels = [str(row[0]) for row in report.processed_data.sheets()[0]]
     assert str(_('Sick')) in html_labels
     assert _('Sick {protocol}').format(protocol='456') in html_labels
+
+
+def _closed_submission(resource, period, day_entries):
+    days = sorted(entry['day'] for entry in day_entries)
+    return TimesheetSubmissionFactory.build(
+        resource=resource,
+        period=period,
+        closed=True,
+        timesheet={
+            'days': days,
+            'schedule': dict.fromkeys(days, 8),
+            'day_entries': day_entries,
+            'task_entries': [],
+        },
+    )
+
+
+def _count_report_queries(user):
+    with CaptureQueriesContext(connection) as ctx:
+        PayslipReport(PERIOD, user, Contract.ContractType.values).processed_data  # noqa: B018
+    return len(ctx.captured_queries)
+
+
+@pytest.mark.django_db
+def test_payslip_report_query_count_does_not_grow_with_special_leave_in_closed_submissions():
+    user = UserFactory(is_superuser=True)
+
+    def add_resource_with_special_leave():
+        contract = ContractFactory(period=CONTRACT_PERIOD)
+        entry = {
+            'id': 1000 + contract.pk,
+            'day': str(PERIOD[0]),
+            'contract': contract.pk,
+            'due_hours': '8.00',
+            'special_leave_hours': '8.00',
+            'special_leave_reason': SpecialLeaveReasonFactory().pk,
+        }
+        TimesheetSubmission.objects.bulk_create([_closed_submission(contract.resource, CONTRACT_PERIOD, [entry])])
+
+    add_resource_with_special_leave()
+    _count_report_queries(user)  # warm up one-off lookups (config, calendars)
+    baseline = _count_report_queries(user)
+    for _i in range(3):
+        add_resource_with_special_leave()
+
+    assert _count_report_queries(user) == baseline
+
+
+@pytest.mark.django_db
+def test_payslip_report_reads_submissions_referencing_contracts_outside_the_month():
+    user = UserFactory(is_superuser=True)
+    may_contract = ContractFactory(period=(_dt('2025-01-01'), CONTRACT_PERIOD[0]))
+    resource = may_contract.resource
+    june_contract = ContractFactory(resource=resource, period=(CONTRACT_PERIOD[0], None))
+    reason = SpecialLeaveReasonFactory(title='Blood donation')
+    submission = _closed_submission(
+        resource,
+        (_dt('2025-05-15'), _dt('2025-06-16')),
+        [
+            {'id': 1, 'day': '2025-05-20', 'contract': may_contract.pk, 'due_hours': '8.00'},
+            {
+                'id': 2,
+                'day': str(PERIOD[0]),
+                'contract': june_contract.pk,
+                'due_hours': '8.00',
+                'special_leave_hours': '8.00',
+                'special_leave_reason': reason.pk,
+            },
+        ],
+    )
+    TimesheetSubmission.objects.bulk_create([submission])
+
+    report = PayslipReport(PERIOD, user, Contract.ContractType.values)
+
+    label = _('Special leave ({title})').format(title='Blood donation')
+    assert _export_row(report.processed_data.export_sheets[0], label)[2] == Decimal('8.00')
+
+
+@pytest.mark.django_db
+def test_payslip_report_reads_each_contract_day_calendar_once_with_snapshots(monkeypatch):
+    user = UserFactory(is_superuser=True)
+    contract = ContractFactory(period=CONTRACT_PERIOD)
+    days = [day.isoformat() for day in _days()]
+    # snapshot days without an entry take their holiday from the contract calendar, as the live days do
+    submission = TimesheetSubmissionFactory.build(
+        resource=contract.resource,
+        period=PERIOD,
+        closed=True,
+        timesheet={'days': days, 'schedule': dict.fromkeys(days, 8), 'day_entries': [], 'task_entries': []},
+    )
+    TimesheetSubmission.objects.bulk_create([submission])
+
+    calls = []
+    original_get_ktday = Contract.get_ktday
+
+    def spy_get_ktday(self, day, silent=False):
+        calls.append((self.pk, day.date if hasattr(day, 'date') else day))
+        return original_get_ktday(self, day, silent=silent)
+
+    monkeypatch.setattr(Contract, 'get_ktday', spy_get_ktday)
+
+    PayslipReport(PERIOD, user, [Contract.ContractType.EMPLOYEE])
+
+    assert sorted(calls) == [(contract.pk, day) for day in _days()]

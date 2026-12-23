@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any, cast, override
 
 import markdown
-import openpyxl
 from bs4 import BeautifulSoup
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
@@ -37,11 +36,8 @@ from krm3.reports.renderers import PayslipWorkbookRenderer, TaskWorkbookRenderer
 from krm3.reports.task import TaskReport, TaskReportFilters
 from krm3.web.converters import parse_month
 from krm3.web.document_filter import DocumentFilter
-from krm3.web.report_styles import centered, header_alignment, header_fill, header_font, nwd_fill, thin_border
 
 if typing.TYPE_CHECKING:
-    from openpyxl.worksheet.worksheet import Worksheet
-
     from krm3.core.models import (
         User as UserType,
     )
@@ -234,95 +230,6 @@ class AvailabilityReportView(LoginRequiredMixin, ReportMixin, TemplateView):
         )
 
         return context
-
-
-def _write_resource_data(ws: 'Worksheet', data: dict, report_data: dict, current_row: int) -> int:
-    """Write all data rows for a resource."""
-    if not data:
-        return current_row
-
-    for key, value in data.items():
-        if key in report_data['keymap']:
-            safe_value = ['' if v is None else v for v in value]
-            row_data = [report_data['keymap'][key], *safe_value]
-
-            for col, cell_value in enumerate(row_data, 1):
-                cell = ws.cell(row=current_row, column=col, value=cell_value)
-                if col > 1:
-                    cell.alignment = centered
-            current_row += 1
-
-    return current_row
-
-
-def export_report(request: HttpRequest, report_data: dict, date: str) -> HttpResponse:
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = f'Report {date[0:4]}-{date[4:6]}'
-
-    ws.column_dimensions['A'].width = 30
-
-    current_row = 1
-
-    for resource_idx, (resource, data) in enumerate(report_data['data'].items(), start=1):
-        if data is None:
-            continue
-
-        # spacing between employees
-        if resource_idx > 1:
-            current_row += 2
-
-        holidays = []
-        overlapping_contracts: 'list[Contract]' = resource.get_contract_map(
-            min(data['days']).date, max(data['days']).date
-        )
-
-        for day in data['days']:
-            contract = resource.contract_for_date(overlapping_contracts, day)
-            calendar_code = contract.country_calendar_code if contract else None
-            holidays.append('X' if day.is_holiday(calendar_code) else '')
-
-        # Header section
-        headers = [
-            f'{resource_idx} - {resource.last_name.upper()} {resource.first_name}',
-            'Tot HH',
-            *holidays,
-        ]
-        for col, header in enumerate(headers, 1):
-            cell = ws.cell(row=current_row, column=col, value=header)
-            cell.font = header_font
-            cell.fill = header_fill
-            cell.border = thin_border
-            cell.alignment = header_alignment
-
-        current_row += 1
-
-        # Days row
-        giorni = [
-            'Giorni',
-            '',
-            *[
-                f'{"**" if not day.submitted else ""}{day.day_of_week_short}\n{day.day}'
-                f'{"**" if not day.submitted else ""}'
-                for day in data['days']
-            ],
-        ]
-        for col, giorno in enumerate(giorni):
-            cell = ws.cell(row=current_row, column=col + 1, value=giorno)
-            cell.alignment = header_alignment
-            if col > 1 and (data['days'][col - 2].is_holiday() or data['days'][col - 2].min_working_hours == 0):
-                cell.fill = nwd_fill
-
-        current_row += 1
-
-        current_row = _write_resource_data(ws, data, report_data, current_row)
-
-    response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    filename = f'report_{date[0:4]}-{date[4:6]}.xlsx'
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
-
-    wb.save(response)
-    return response
 
 
 class ReportView(LoginRequiredMixin, ReportMixin, TemplateView):

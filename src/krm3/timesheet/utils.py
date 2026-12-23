@@ -1,12 +1,6 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
-
-
-if TYPE_CHECKING:
-    from krm3.core.models import TimeEntry
-    from collections.abc import Iterable
 
 
 def calculate_regular_hours(
@@ -16,65 +10,3 @@ def calculate_regular_hours(
 ) -> Decimal:
     """Return regular hours, clamped between zero and the due hours."""
     return min(max(worked_hours - bank, Decimal(0)), due_hours)
-
-
-def worked_hours(time_entries: Iterable[TimeEntry]) -> Decimal:
-    """Return the total of all the given time entries' task hours."""
-    bank_from = sum(entry.bank_from or 0 for entry in time_entries)
-    bank_to = sum(entry.bank_to or 0 for entry in time_entries)
-    withdrawn_hours = max(0, bank_from - bank_to)
-    return Decimal(sum(entry.total_task_hours for entry in time_entries)) + withdrawn_hours
-
-
-def special_hours(time_entries: Iterable[TimeEntry]) -> Decimal:
-    """Return the total of all the given time entries' special hours.
-
-    See `TimeEntry.special_hours` for more details.
-    """
-    return Decimal(sum(entry.special_hours for entry in time_entries))
-
-
-def regular_hours(time_entries: Iterable[TimeEntry], due_hours: Decimal) -> Decimal | None:
-    """Return the "regular" work hours logged for the given time entries.
-
-    Since this metric makes sense only if all given entries belong to the
-    same day, a `ValueError` is raised if this is not true.
-
-    Furthermore, when no work has been done, regular work hours are not
-    allowed, and `None` is returned.
-
-    :param time_entries: the time entries to use for the computation
-    :param due_hours: the hours the resource is supposed to work
-    :return: the total "regular" hours.
-    """
-    return min(hours, due_hours) if (hours := worked_hours(time_entries)) else None
-
-
-def overtime(time_entries: Iterable[TimeEntry], due_hours: Decimal) -> Decimal | None:
-    """Return the overtime logged for the given time entries.
-
-    Since overtime makes sense only if all given entries belong to the
-    same day, a `ValueError` is raised if this is not true.
-
-    Furthermore, when "special activities" are logged
-    (see `TimeEntry.special_hours`), no overtime is allowed, and `None`
-    is returned.
-
-    Negative overtime values are clamped to 0.
-
-    If an hours bank transaction is present, banked hours are subtracted
-    from the grand total.
-
-    :param time_entries: the time entries to use for the computation
-    :param due_hours: the threshold for overtime
-    :return: the overtime in hours, or `None` if overtime does not apply.
-    """
-    if special_hours(time_entries) > 0:
-        return None
-
-    bank_from = sum(entry.bank_from or 0 for entry in time_entries)
-    bank_to = sum(entry.bank_to or 0 for entry in time_entries)
-    banked_hours = max(0, bank_to - bank_from)
-    if (overtime := worked_hours(time_entries) - due_hours - banked_hours) > 0:
-        return overtime
-    return Decimal(0)
