@@ -26,4 +26,7 @@ Day-level fields include:
 - `timesheet` and `closed`: The associated <glossary:TimesheetSubmission> and whether the entry is closed.
 - `comment` and `last_modified`: An optional note and the last modification time.
 
+A holiday request and leave, special leave or rest hours are allowed only on a workday, that is when the day is not
+a holiday and `due_hours` is above zero. A sick day is allowed on any day.
+
 It also stores daily totals for the related TaskEntry records in `day_hours`, `night_hours`, `travel_hours`, and `on_call_hours`.

@@ -462,3 +462,87 @@ def test_allows_the_same_movement_when_the_bound_is_raised():
     )
 
     day_entry.full_clean()
+
+
+def _day_entry_from_contract(day, **entry_data):
+    """Build a day entry with the due hours and holiday flag its contract assigns to the day."""
+    contract = ContractFactory(
+        period=(dt('2025-08-01'), dt('2025-09-01')),
+        # Wednesday off, besides the weekend
+        working_schedule={'mon': 8, 'tue': 8, 'wed': 0, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0},
+    )
+    return DayEntry(
+        resource=contract.resource,
+        contract=contract,
+        day=day,
+        due_hours=contract.get_due_hours(day),
+        is_holiday=contract.get_ktday(day).is_holiday,
+        **entry_data,
+    )
+
+
+NON_WORKDAYS = (
+    pytest.param(dt('2025-08-02'), id='saturday'),
+    pytest.param(dt('2025-08-06'), id='day-off-in-schedule'),
+    pytest.param(dt('2025-08-03'), id='public-holiday'),
+)
+
+PARTIAL_ABSENCES = (
+    pytest.param({'leave_hours': Decimal(4)}, id='leave'),
+    pytest.param({'special_leave_hours': Decimal(4)}, id='special-leave'),
+    pytest.param({'rest_hours': Decimal(4)}, id='rest'),
+)
+
+
+@pytest.mark.parametrize('day', NON_WORKDAYS)
+def test_rejects_holiday_request_on_non_workday(day):
+    day_entry = _day_entry_from_contract(day, asked_holiday=True)
+
+    with pytest.raises(ValidationError, match='Cannot request holiday on a'):
+        day_entry.full_clean()
+
+
+@pytest.mark.parametrize('day', NON_WORKDAYS)
+@pytest.mark.parametrize('entry_data', PARTIAL_ABSENCES)
+def test_rejects_partial_absence_on_non_workday(entry_data, day):
+    day_entry = _day_entry_from_contract(day, **entry_data)
+
+    with pytest.raises(ValidationError, match='cannot be recorded on a non-working day'):
+        day_entry.full_clean()
+
+
+@pytest.mark.parametrize(
+    'entry_data',
+    (
+        pytest.param({'asked_holiday': True}, id='holiday'),
+        pytest.param({'is_sick': True}, id='sick'),
+        *PARTIAL_ABSENCES,
+    ),
+)
+def test_accepts_absence_on_workday(entry_data):
+    day_entry = _day_entry_from_contract(dt('2025-08-04'), **entry_data)
+
+    day_entry.full_clean()
+
+
+@pytest.mark.parametrize('day', NON_WORKDAYS)
+def test_accepts_sick_day_on_non_workday(day):
+    """Sickness is certified for continuous calendar days, weekends and holidays included."""
+    day_entry = _day_entry_from_contract(day, is_sick=True)
+
+    day_entry.full_clean()
+
+
+@pytest.mark.parametrize(
+    'entry_data',
+    (
+        pytest.param({'leave_hours': Decimal(10)}, id='leave'),
+        pytest.param({'special_leave_hours': Decimal(10)}, id='special-leave'),
+        pytest.param({'rest_hours': Decimal(10)}, id='rest'),
+    ),
+)
+def test_rejects_partial_absence_above_due_hours_without_task_hours(entry_data):
+    day_entry = _day_entry_from_contract(dt('2025-08-04'), **entry_data)
+
+    with pytest.raises(ValidationError, match='cannot exceed the due hours'):
+        day_entry.full_clean()

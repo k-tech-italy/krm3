@@ -5,9 +5,15 @@ import pytest
 from django.contrib import admin
 from django.test import RequestFactory
 from django.urls import reverse
-from testutils.factories import DayEntryFactory, ResourceFactory, TaskEntryFactory, TimesheetSubmissionFactory
+from testutils.factories import (
+    ContractFactory,
+    DayEntryFactory,
+    ResourceFactory,
+    TaskEntryFactory,
+    TimesheetSubmissionFactory,
+)
 
-from krm3.core.models import TaskEntry, TimesheetSubmission
+from krm3.core.models import DayEntry, TaskEntry, TimesheetSubmission
 from krm3.timesheet.admin import DayEntryAdmin, TaskEntryAdmin
 
 
@@ -120,3 +126,105 @@ def test_task_entry_admin_delegates_other_lookups_to_model_admin():
 
     assert result is False
     lookup_allowed.assert_called_once_with('task__project', '1', request)
+
+
+def _day_entry_admin_form(user, data, instance=None):
+    request = RequestFactory().post('/')
+    request.user = user
+    model_admin = DayEntryAdmin(DayEntry, admin.site)
+    return model_admin.get_form(request, instance)(data=data, instance=instance)
+
+
+def _day_entry_form_data(contract, day, **absence):
+    return {
+        'resource': contract.resource.pk,
+        'contract': contract.pk,
+        'day': day.isoformat(),
+        'bank': 0,
+        'leave_hours': 0,
+        'special_leave_hours': 0,
+        'rest_hours': 0,
+        # calculated fields that only superusers can edit
+        'day_hours': 0,
+        'night_hours': 0,
+        'travel_hours': 0,
+        'on_call_hours': 0,
+        'overtime_hours': 0,
+        **absence,
+    }
+
+
+@pytest.fixture
+def timesheet_manager(db):
+    from testutils.permissions import add_permissions  # noqa: PLC0415
+
+    user = ResourceFactory().user
+    user.is_staff = True
+    user.save()
+    add_permissions(user, 'core.manage_any_timesheet')
+    return user
+
+
+USERS = (
+    pytest.param('timesheet_manager', id='manager'),
+    pytest.param('admin_user', id='superuser'),
+)
+
+ABSENCES = (
+    pytest.param({'asked_holiday': 'on'}, id='holiday'),
+    pytest.param({'leave_hours': 4}, id='leave'),
+    pytest.param({'rest_hours': 4}, id='rest'),
+)
+
+
+@pytest.mark.parametrize('absence', ABSENCES)
+@pytest.mark.parametrize('user_fixture', USERS)
+def test_day_entry_admin_add_takes_due_hours_from_contract(user_fixture, absence, request):
+    contract = ContractFactory(period=(date(2025, 8, 1), None))
+    monday = date(2025, 8, 4)
+
+    form = _day_entry_admin_form(
+        request.getfixturevalue(user_fixture), _day_entry_form_data(contract, monday, **absence)
+    )
+
+    assert form.is_valid(), form.errors
+    day_entry = form.save()
+    assert day_entry.due_hours == contract.get_due_hours(monday) > 0
+    assert day_entry.is_holiday is False
+
+
+@pytest.mark.parametrize('absence', ABSENCES)
+@pytest.mark.parametrize('user_fixture', USERS)
+def test_day_entry_admin_add_rejects_absence_on_non_workday(user_fixture, absence, request):
+    contract = ContractFactory(period=(date(2025, 8, 1), None))
+    saturday = date(2025, 8, 2)
+
+    form = _day_entry_admin_form(
+        request.getfixturevalue(user_fixture), _day_entry_form_data(contract, saturday, **absence)
+    )
+
+    assert not form.is_valid()
+
+
+@pytest.mark.parametrize('user_fixture', USERS)
+def test_day_entry_admin_change_refreshes_stale_due_hours(user_fixture, request):
+    contract = ContractFactory(period=(date(2025, 8, 1), None))
+    monday = date(2025, 8, 4)
+    day_entry = DayEntryFactory(resource=contract.resource, contract=contract, day=monday, due_hours=0)
+
+    form = _day_entry_admin_form(
+        request.getfixturevalue(user_fixture),
+        _day_entry_form_data(contract, monday, leave_hours=4),
+        instance=day_entry,
+    )
+
+    assert form.is_valid(), form.errors
+    assert form.save().due_hours == contract.get_due_hours(monday)
+
+
+@pytest.mark.parametrize('field', ('due_hours', 'is_holiday'))
+def test_day_entry_admin_calculated_calendar_fields_are_read_only_for_superusers(field, admin_user):
+    request = RequestFactory().get('/')
+    request.user = admin_user
+
+    assert field in DayEntryAdmin(DayEntry, admin.site).get_readonly_fields(request)

@@ -5,6 +5,7 @@ from admin_extra_buttons.mixins import ExtraButtonsMixin
 from adminfilters.autocomplete import AutoCompleteFilter
 from adminfilters.mixin import AdminFiltersMixin
 from adminfilters.num import NumberFilter
+from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.widgets import AdminDateWidget
 from django.contrib.postgres.fields import DateRangeField
@@ -66,10 +67,24 @@ class ResourceAdminMixin:
         return format_html('<a href="{}">{}</a>', url, str(resource))
 
 
+class DayEntryAdminForm(forms.ModelForm):
+    def clean(self) -> dict:
+        """Take the due hours and the public holiday flag from the contract before the model is validated."""
+        cleaned_data = super().clean()
+        contract = cleaned_data.get('contract') or (self.instance.contract if self.instance.contract_id else None)
+        day = cleaned_data.get('day') or self.instance.day
+        if contract is not None and day is not None:
+            self.instance.contract = contract
+            self.instance.day = day
+            self.instance.apply_contract_day()
+        return cleaned_data
+
+
 @admin.register(DayEntry)
 class DayEntryAdmin(ResourceAdminMixin, ExtraButtonsMixin, AdminFiltersMixin, admin.ModelAdmin):
     _resource_accessor = lambda adminmodel, obj: obj.resource
 
+    form = DayEntryAdminForm
     list_display = ('day', 'get_resource', 'asked_holiday', 'is_sick')
 
     list_filter = [
@@ -95,11 +110,13 @@ class DayEntryAdmin(ResourceAdminMixin, ExtraButtonsMixin, AdminFiltersMixin, ad
         'meal_voucher_threshold',
         'meal_voucher',
     )
+    # always taken from the contract, even for superusers
+    contract_fields = ('due_hours', 'is_holiday')
 
     def get_readonly_fields(self, request: HttpRequest, obj: DayEntry | None = None) -> Sequence[str]:
         readonly_fields = super().get_readonly_fields(request, obj)
         if request.user.is_superuser:
-            return readonly_fields
+            return (*readonly_fields, *self.contract_fields)
         if obj is not None:
             readonly_fields = (*readonly_fields, 'resource', 'contract')
         return (*readonly_fields, *self.calculated_fields)

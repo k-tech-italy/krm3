@@ -23,7 +23,7 @@ def _url():
 
 
 def test_bulk_creates_and_updates_day_entries_in_one_request(api_client):
-    existing_entry = DayEntryFactory(day=date(2026, 9, 21), leave_hours=2)
+    existing_entry = DayEntryFactory(day=date(2026, 9, 21), leave_hours=2, due_hours=8)
 
     response = api_client(user=existing_entry.resource.user).post(
         _url(),
@@ -129,7 +129,7 @@ def test_rejects_bank_movement_outside_daily_limit(bank, error, api_client):
 @pytest.mark.parametrize(
     ('dates', 'expected_status'),
     (
-        pytest.param(['2024-01-01'], status.HTTP_200_OK, id='one-day-at-start'),
+        pytest.param(['2024-01-02'], status.HTTP_200_OK, id='one-day-at-start'),
         pytest.param(['2024-01-15'], status.HTTP_200_OK, id='one-day-within-range'),
         pytest.param(['2024-01-31'], status.HTTP_200_OK, id='one-day-at-end'),
         pytest.param(['2023-12-31'], status.HTTP_400_BAD_REQUEST, id='one-day-before-start'),
@@ -144,12 +144,12 @@ def test_rejects_bank_movement_outside_daily_limit(bank, error, api_client):
             id='range-containing-validity-period',
         ),
         pytest.param(
-            [f'2024-01-{day:02d}' for day in range(11, 16)],
+            [f'2024-01-{day:02d}' for day in range(8, 13)],
             status.HTTP_200_OK,
             id='range-within-validity-period',
         ),
         pytest.param(
-            [f'2024-01-{day:02d}' for day in range(1, 32) if day != 6],
+            [f'2024-01-{day:02d}' for day in range(2, 32) if date(2024, 1, day).weekday() < 5],
             status.HTTP_200_OK,
             id='range-equal-to-validity-period',
         ),
@@ -158,7 +158,7 @@ def test_rejects_bank_movement_outside_daily_limit(bank, error, api_client):
 def test_accepts_special_leave_only_when_reason_is_valid_for_all_dates(dates, expected_status, api_client):
     resource = ResourceFactory()
     ContractFactory(resource=resource, period=(date(2023, 12, 1), date(2024, 3, 1)))
-    reason = SpecialLeaveReasonFactory(from_date=date(2024, 1, 1), to_date=date(2024, 1, 31))
+    reason = SpecialLeaveReasonFactory(from_date=date(2024, 1, 2), to_date=date(2024, 1, 31))
 
     response = api_client(user=resource.user).post(
         _url(),
@@ -259,13 +259,7 @@ def test_rejects_holiday_request_on_public_holiday(api_client):
 
 
 def test_accepts_sick_day_without_scheduled_hours(api_client):
-    """Document the current API anomaly: a sick day may have zero due hours.
-
-    The UI disables the Sick control when the selected day has no scheduled hours, but
-    the API and model do not enforce that rule. The resulting entry reaches timesheet
-    snapshots and payslip reports; the XLSX exporter filters its empty Sick row.
-    Tighten this test if the API starts rejecting zero-hour sick days.
-    """
+    """Sickness is certified for continuous calendar days, so a sick day may have zero due hours."""
     entry_date = date(2024, 1, 2)
     contract = ContractFactory(
         period=(entry_date, None),
@@ -377,7 +371,7 @@ def test_rejects_negative_day_entry_hours(hours_field, api_client):
 )
 def test_bulk_update_replaces_existing_absence(entry_data, field, expected, api_client):
     entry_date = date(2024, 1, 2)
-    existing = DayEntryFactory(day=entry_date, is_sick=True)
+    existing = DayEntryFactory(day=entry_date, is_sick=True, due_hours=8)
 
     response = api_client(user=existing.resource.user).post(
         _url(),
@@ -405,7 +399,7 @@ def test_bulk_update_replaces_existing_absence(entry_data, field, expected, api_
     ),
 )
 def test_day_entry_absence_updates_related_tasks(entry_data, task_should_exist, api_client):
-    day_entry = DayEntryFactory(due_hours=8)
+    day_entry = DayEntryFactory(day=date(2024, 1, 2), due_hours=8)
     task_entry = TaskEntryFactory(day_entry=day_entry, resource=day_entry.resource, day_shift_hours=4)
 
     response = api_client(user=day_entry.resource.user).post(
@@ -489,6 +483,8 @@ def test_bulk_update_rejects_bank_deposit_during_absence(api_client, absence_fie
 
 def test_bulk_holiday_deletes_tasks_and_refreshes_day_entry(api_client):
     day_entry = DayEntryFactory(
+        day=date(2024, 1, 2),
+        due_hours=8,
         day_hours=4,
         night_hours=1,
         travel_hours=2,
@@ -886,6 +882,7 @@ def test_update_reason_uses_existing_special_leave_hours(api_client):
     entry = DayEntryFactory(
         resource=resource,
         day=date(2024, 1, 2),
+        due_hours=8,
         special_leave_hours=2,
         special_leave_reason=old_reason,
     )
@@ -954,7 +951,7 @@ def test_bulk_update_bank_recalculates_overtime_and_meal_voucher(
     ),
 )
 def test_limits_partial_absence_to_hours_not_worked(absence, worked_hours, expected_status, api_client):
-    day_entry = DayEntryFactory(due_hours=8, day_hours=worked_hours)
+    day_entry = DayEntryFactory(day=date(2024, 1, 2), due_hours=8, day_hours=worked_hours)
     TaskEntryFactory(resource=day_entry.resource, day_entry=day_entry, day_shift_hours=worked_hours)
 
     response = api_client(user=day_entry.resource.user).post(
@@ -971,3 +968,108 @@ def test_limits_partial_absence_to_hours_not_worked(absence, worked_hours, expec
     day_entry.refresh_from_db()
     (field, hours), = absence.items()
     assert getattr(day_entry, field) == (hours if expected_status == status.HTTP_200_OK else 0)
+
+
+@pytest.mark.parametrize(
+    'entry_data',
+    (
+        pytest.param({'asked_holiday': True}, id='holiday'),
+        pytest.param({'leave_hours': 4}, id='leave'),
+        pytest.param({'special_leave_hours': 4}, id='special-leave'),
+        pytest.param({'rest_hours': 4}, id='rest'),
+    ),
+)
+@pytest.mark.parametrize(
+    'dates',
+    (
+        pytest.param([date(2025, 8, 2)], id='single-saturday'),
+        pytest.param([date(2025, 8, 1), date(2025, 8, 2), date(2025, 8, 4)], id='range-across-weekend'),
+    ),
+)
+def test_rejects_absence_on_non_workday(entry_data, dates, api_client):
+    resource = ResourceFactory()
+    ContractFactory(resource=resource, period=(date(2025, 8, 1), None))
+    if entry_data.get('special_leave_hours'):
+        entry_data = {**entry_data, 'special_leave_reason': SpecialLeaveReasonFactory().pk}
+
+    response = api_client(user=resource.user).post(
+        _url(),
+        data={'dates': [day.isoformat() for day in dates], 'resource': resource.pk, **entry_data},
+        format='json',
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert not DayEntry.objects.filter(resource=resource).exists()
+
+
+def test_accepts_sick_days_across_weekend(api_client):
+    dates = [date(2025, 8, 1), date(2025, 8, 2), date(2025, 8, 3), date(2025, 8, 4)]
+    resource = ResourceFactory()
+    ContractFactory(resource=resource, period=(dates[0], None))
+
+    response = api_client(user=resource.user).post(
+        _url(),
+        data={'dates': [day.isoformat() for day in dates], 'resource': resource.pk, 'is_sick': True},
+        format='json',
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert set(DayEntry.objects.filter(resource=resource).values_list('day', flat=True)) == set(dates)
+
+
+@pytest.mark.parametrize(
+    'entry_data',
+    (
+        pytest.param({'leave_hours': 10}, id='leave'),
+        pytest.param({'special_leave_hours': 10}, id='special-leave'),
+        pytest.param({'rest_hours': 10}, id='rest'),
+    ),
+)
+def test_rejects_partial_absence_above_due_hours_without_task_hours(entry_data, api_client):
+    resource = ResourceFactory()
+    ContractFactory(resource=resource, period=(date(2025, 8, 1), None))
+    if entry_data.get('special_leave_hours'):
+        entry_data = {**entry_data, 'special_leave_reason': SpecialLeaveReasonFactory().pk}
+
+    response = api_client(user=resource.user).post(
+        _url(),
+        data={'dates': [date(2025, 8, 4).isoformat()], 'resource': resource.pk, **entry_data},
+        format='json',
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert not DayEntry.objects.filter(resource=resource).exists()
+
+
+@pytest.mark.parametrize(
+    ('stored_due_hours', 'schedule_hours', 'expected_status'),
+    (
+        pytest.param(0, 8, status.HTTP_200_OK, id='schedule-raised-to-workday'),
+        pytest.param(8, 0, status.HTTP_400_BAD_REQUEST, id='schedule-lowered-to-day-off'),
+    ),
+)
+def test_bulk_update_takes_due_hours_from_current_contract(
+    stored_due_hours, schedule_hours, expected_status, api_client
+):
+    monday = date(2025, 8, 4)
+    contract = ContractFactory(
+        period=(date(2025, 8, 1), None),
+        working_schedule={'mon': schedule_hours, 'tue': 8, 'wed': 8, 'thu': 8, 'fri': 8, 'sat': 0, 'sun': 0},
+    )
+    existing = DayEntryFactory(
+        resource=contract.resource, contract=contract, day=monday, due_hours=stored_due_hours, comment='old'
+    )
+
+    response = api_client(user=contract.resource.user).post(
+        _url(),
+        data={'dates': [monday.isoformat()], 'resource': contract.resource.pk, 'leave_hours': 4},
+        format='json',
+    )
+
+    assert response.status_code == expected_status
+    existing.refresh_from_db()
+    if expected_status == status.HTTP_200_OK:
+        assert existing.due_hours == schedule_hours
+        assert existing.leave_hours == 4
+    else:
+        assert existing.leave_hours == 0

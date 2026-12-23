@@ -253,9 +253,8 @@ class DayEntryCreateSerializer(BaseDayEntrySerializer):
             contract=contract,
             timesheet=timesheet,
             closed=bool(timesheet and timesheet.closed),
-            due_hours=contract.get_due_hours(day),
-            is_holiday=contract.get_ktday(day).is_holiday,
         )
+        entry.apply_contract_day()
 
         try:
             entry.refresh(task_entries=[], drop_existing=False, save=False)
@@ -281,6 +280,8 @@ class DayEntryCreateSerializer(BaseDayEntrySerializer):
     ) -> DayEntry:
         for field, value in validated_data.items():
             setattr(instance, field, value)
+        # the contract's schedule or calendar may have changed since the entry was saved
+        instance.apply_contract_day()
 
         if instance.special_leave_hours == 0:
             instance.special_leave_reason = None
