@@ -36,7 +36,7 @@ src/krm3/fe/static/assets
 __pycache__
 node_modules
 latest_logs
-!docs/wiki/**/.attachments
+!wiki/timesheet/**/.attachments
 !.keep
 downloaded_files
 

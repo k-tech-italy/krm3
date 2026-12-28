@@ -1,7 +1,7 @@
 copyright: Copyright &copy; 2020-2024 K-Tech srl.
 dev_addr: 127.0.0.1:8001
-docs_dir: docs
-edit_uri: 'edit/develop/docs/'
+docs_dir: wiki
+edit_uri: 'edit/develop/wiki/'
 repo_url: "https://github.com/k-tech-italy/krm3"
 site_author: "KRM3 Team"
 site_description: "KRM3"
@@ -61,7 +61,7 @@ extra:
 theme:
   name: "material"
   color_mode: auto
-  custom_dir: docs/_theme/overrides
+  custom_dir: wiki/_theme/overrides
   favicon: _theme/img/favicon.ico
   logo: _theme/img/logo.png
   user_color_mode_toggle: true
@@ -93,7 +93,7 @@ plugins:
   - autorefs
   - awesome-pages
   - ezglossary:
-      templates: docs/_theme/glossary
+      templates: wiki/_theme/glossary
       inline_refs: short
       list_definitions: true
       list_references: true
@@ -132,7 +132,7 @@ plugins:
   - tags
 
 watch:
-  - docs
+  - wiki
 
 hooks:
-  - docs/_hooks/hooks.py
+  - wiki/_hooks/hooks.py

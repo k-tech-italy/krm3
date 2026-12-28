@@ -28,7 +28,7 @@ Use `<type>/<ticket-number>-short-description`, where `<type>` is one of:
 | `feat/` | new features |
 | `fix/` | bug fixes |
 | `bug/` | bug fixes (same as `fix/`) |
-| `docs/` | documentation only |
+| `wiki/` | documentation only |
 | `refactor/` | code changes that neither fix a bug nor add a feature |
 | `test/` | adding or fixing tests |
 | `style/` | formatting, no code meaning change |

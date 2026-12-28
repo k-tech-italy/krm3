@@ -3,6 +3,7 @@
 dist
 !dist/image-requirements.txt
 !dist/test-requirements.txt
+./wiki
 ./docs
 ./tests
 ./tools
